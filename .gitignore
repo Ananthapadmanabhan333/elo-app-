@@ -1,0 +1,32 @@
+# Dependencies & Virtual Environments
+node_modules/
+mobile/node_modules/
+.venv/
+venv/
+env/
+
+# Build & Cache Outputs
+dist/
+build/
+.vercel/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+*.tsbuildinfo
+
+# Local Databases & Logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+tfplan*
+.terraform/

@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "EPO Caregiver",
+    "slug": "epo-caregiver-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "epo-caregiver",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "io.epohealth.caregiver",
+      "infoPlist": {
+        "UIBackgroundModes": ["remote-notification", "fetch"],
+        "NSBluetoothAlwaysUsageDescription": "EPO Caregiver uses Bluetooth to pair TI IWRL6432 + ESP32-S3 radar sensors."
+      }
+    },
+    "android": {
+      "package": "io.epohealth.caregiver",
+      "permissions": [
+        "RECEIVE_BOOT_COMPLETED",
+        "VIBRATE",
+        "BLUETOOTH",
+        "BLUETOOTH_ADMIN",
+        "BLUETOOTH_CONNECT",
+        "BLUETOOTH_SCAN"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "epo-caregiver",
+              "host": "emergency"
+            },
+            {
+              "scheme": "epo-caregiver",
+              "host": "fall"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": ["expo-router", "expo-notifications"]
+  }
+}

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --epo-sidebar: #06281E;
+    --epo-sidebar-hover: #0B3B2D;
+    --epo-emerald: #0E7C55;
+    --epo-emerald-hover: #0B6545;
+    --epo-emerald-light: #E7F6F0;
+    --epo-coral: #E5484D;
+    --epo-coral-light: #FFEFEF;
+    --epo-amber: #F59E0B;
+    --epo-amber-light: #FEF3C7;
+    --epo-bg: #F4F6F8;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #F4F6F8;
+    color: #0F172A;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes radar-sweep {
+  0% {
+    opacity: 0.22;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.22;
+    transform: scale(0.95);
+  }
+}
+
+.animate-radar {
+  animation: radar-sweep 3.5s ease-in-out infinite;
+}
