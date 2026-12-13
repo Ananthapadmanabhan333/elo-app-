@@ -37,6 +37,7 @@ type AddDeviceFormValues = z.infer<typeof addDeviceSchema>;
 export function DevicesPage() {
   const {
     devices,
+    rooms,
     residents,
     addDevice,
     toggleDeviceStatus,
@@ -44,6 +45,14 @@ export function DevicesPage() {
     recalibrateDevice,
   } = useEpoStore();
 
+  const deviceData = (device: Device) => {
+    const room = rooms.find(r => r.devices.includes(device.id));
+    if (!room) return device.model ?? '—';
+    const point = room.position?.source === device.id ? room.position : null;
+    return [room.people != null ? room.people + ' present' : room.present ? 'Occupied' : null,
+      point && ('X ' + point.x.toFixed(2) + ' m · Y ' + point.y.toFixed(2) + ' m'),
+      room.emergency ? 'Emergency' : room.fall ? 'Fall detected' : null].filter(Boolean).join(' · ') || '—';
+  };
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
 
@@ -140,7 +149,7 @@ export function DevicesPage() {
                         {dev.room === 'Bedroom 1' ? 'Bedroom' : dev.room}
                       </span>
                       <span>•</span>
-                      <span>{dev.model}</span>
+                      <span>{deviceData(dev)}</span>
                       <span>•</span>
                       <span>Firmware {dev.firmwareVersion}</span>
                     </div>
@@ -200,7 +209,7 @@ export function DevicesPage() {
         title={selectedDevice ? `${selectedDevice.name} — Radar Diagnostics` : 'Diagnostics'}
         subtitle={
           selectedDevice
-            ? `${selectedDevice.model} • ${selectedDevice.room} • S/N ${selectedDevice.serialNumber}`
+            ? `${deviceData(selectedDevice)} • ${selectedDevice.room} • S/N ${selectedDevice.serialNumber}`
             : ''
         }
       >

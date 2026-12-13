@@ -52,6 +52,7 @@ export function FallEventsPage() {
     assignCaregiverToFall,
     requestAssistanceForFall,
     reportNewFallEvent,
+    addToast,
   } = useEpoStore();
 
   const selectedEventIdParam = searchParams.get('eventId');
@@ -63,7 +64,7 @@ export function FallEventsPage() {
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [falseAlarmModalOpen, setFalseAlarmModalOpen] = useState(false);
   const [falseAlarmReason, setFalseAlarmReason] = useState(
-    'Resident dropped an object / pillow; confirmed safe via voice check.'
+    ''
   );
   const [isPlayingClip, setIsPlayingClip] = useState(false);
   const [radarSkeletonMode, setRadarSkeletonMode] = useState(false);
@@ -116,6 +117,9 @@ export function FallEventsPage() {
     }
   };
 
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (dateRangeFilter === 'today' ? 0 : dateRangeFilter === '7d' ? 6 : 29));
   const filteredEvents = fallEvents.filter((ev) => {
     const matchesSearch =
       ev.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -123,7 +127,7 @@ export function FallEventsPage() {
       ev.room.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesResident = residentFilter === 'All' || ev.residentName === residentFilter;
     const matchesStatus = statusFilter === 'All' || ev.status === statusFilter;
-    return matchesSearch && matchesResident && matchesStatus;
+    return ev.recordedAt >= start.getTime() && matchesSearch && matchesResident && matchesStatus;
   });
 
   // Detail View (Matches Middle-Center Reference Image!)
@@ -146,7 +150,7 @@ export function FallEventsPage() {
                 Fall Event – {selectedEvent.id}
               </h1>
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FFEFEF] text-[#D9383A] border border-red-200">
-                {selectedEvent.severity} Risk
+                {selectedEvent.severity ?? '—'} Risk
               </span>
             </div>
 
@@ -198,7 +202,7 @@ export function FallEventsPage() {
                 </div>
 
                 <button
-                  onClick={() => setRadarSkeletonMode(!radarSkeletonMode)}
+                  onClick={() => addToast({ title: 'No point cloud is available for this event.' })}
                   className="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-white/90 hover:bg-white text-[11px] font-bold text-slate-800 shadow-xs cursor-pointer"
                 >
                   {radarSkeletonMode ? 'Room View' : 'Radar Point-Cloud'}
@@ -206,7 +210,8 @@ export function FallEventsPage() {
 
                 {/* Center Play/Pause Button */}
                 <button
-                  onClick={() => setIsPlayingClip(!isPlayingClip)}
+                  onClick={() => selectedEvent.durationSeconds ? setIsPlayingClip(!isPlayingClip)
+                    : addToast({ title: 'No recording is available for this event.' })}
                   className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-slate-900/70 hover:bg-[#0E7C55] text-white border-2 border-white flex items-center justify-center shadow-xl transition-transform hover:scale-105 cursor-pointer"
                 >
                   {isPlayingClip ? (

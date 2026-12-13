@@ -1,28 +1,18 @@
 # EPO — Intelligent Elderly Care Platform
 
-**Live Production Web App (Vercel):** [https://epo-intelligent-elderly-care.vercel.app](https://epo-intelligent-elderly-care.vercel.app)
+## Web app with epo-care data
 
-EPO is a privacy-first, non-intrusive **60GHz mmWave Radar Intelligent Elderly Care** platform engineered for households and assisted-living facilities across **India** and the **European Union**. By combining Texas Instruments **IWRL6432 60GHz FMCW radar** point-cloud sensing with an **ESP32-S3 autonomous edge gateway** and a **PyTorch fall-detection pipeline**, EPO delivers 24/7 posture tracking, high-precision fall detection, and multi-stage caregiver escalation with **zero optical cameras and zero microphones**.
+The React app uses the same Supabase project, email/password sign-in, and `public.sensor_data` table as epo-care. Use an existing epo-care account or the original New Household tab. Supabase controls sign-up, email confirmation and recovery. A new account joins the same feed subject to existing access policies. The FastAPI demo accounts below are separate from the web login. No service key, SQL migration or local configuration is needed.
 
----
+With Node.js 22.19 or later, use `npm run dev` for development or `npm run build && npm start` for the built app. Both default to http://localhost:5173 and include the shared household API. Run `npm test` for offline tests. The built server also accepts `HOST` and `PORT` and should be served over HTTPS for remote access.
 
-## Key Capabilities Across Phases 1–5
+- Every account requests the same sensor columns without a user or household filter. Supabase row-level security controls the returned rows. Realtime delivers changes and a four-second refresh reconciles snapshots. The app labels simulated devices, prefers physical readings in shared rooms and excludes simulations from incident history.
+- This is a **single household**. All signed-in, non-anonymous accounts that can read a sensor row share one contact directory, resident list, household profile, plan preference and incident history on the same app server. Keep the server's private `.household/shared.sqlite` on a persistent disk. There is no per-user partition for these records. The API does not write to Supabase.
+- Incident history covers observed events while monitoring is connected. A fall enters Fall Events, and a hub emergency signal opens an alert. Acknowledgement and resolution record responses only. They do not call or message anyone.
+- The original five-room floor plan maps bedroom 1, living room, bedroom 2, kitchen and bathroom to sensor IDs 1, 2, 3, 5 and 6. Bedroom 3 (ID 4) and additional devices appear in Devices. Missing measurements use null or zero. Room occupancy does not identify residents. The pre-login video captions are illustrative. Simulator, billing and emergency dispatch controls do not generate live readings, take payments or place calls.
+- epo-care's browser-only records are not available from Supabase. The shared server starts empty. A static-only deployment of `dist` (including the original Vercel configuration) has no shared API. It uses Supabase directly and keeps these additional records in that browser, with an on-screen notice.
 
-### 1. Enterprise Web Application (`src/`)
-- **Pre-Login Landing & Authentication Portal (`src/pages/PreLoginPage.tsx`)**:
-  - Split-screen healthcare SaaS landing experience with real HD elderly-care & home-nursing video streams, floating live 60GHz radar telemetry HUD badges, dual-region pricing (`🇮🇳 INR` / `🇪🇺 EUR`), and a 3-tab authentication portal (**Sign In**, **New Household Registration**, and **1-Click RBAC Role Demo**).
-- **11 Complete Healthcare SaaS Modules**:
-  1. **Dashboard (`src/pages/DashboardPage.tsx`)**: Real-time KPIs, AI daily summary, 7-day mobility area charts, room distribution donut charts, recent activity feed, and connected sensor health.
-  2. **Live Monitoring (`src/pages/LiveMonitoringPage.tsx`)**: Interactive multi-room floor plan & list view, live posture tracking (`Walking`, `Sitting`, `Standing`, `Lying`, `Inactivity`, `Unconfirmed Fall`), and 8-scenario hardware simulator controls.
-  3. **Fall Events (`src/pages/FallEventsPage.tsx`)**: Incident ledger with AI confidence scores, impact velocity ($g$), post-fall immobility timers, timeline audit trail, acknowledgement, resolution, and false-alarm reporting.
-  4. **Emergency Centre (`src/pages/EmergencyCentrePage.tsx`)**: Multi-stage caregiver escalation (`Stage 1 -> Stage 2 -> Stage 3`), one-click confirmation, and live response tracking.
-  5. **Residents (`src/pages/ResidentsPage.tsx`)**: Clinical profiles, mobility risk scores, vital trends, and emergency contact directories.
-  6. **Devices (`src/pages/DevicesPage.tsx`)**: TI IWRL6432 + ESP32-S3 hardware inventory, UART TLV capability validation, MQTT X.509 provisioning, offline edge buffering, and signed SHA-256 OTA firmware updates.
-  7. **EPO AI Assistant (`src/pages/AiAssistantPage.tsx`)**: Grounded household telemetry Q&A with explicit source citations (`FALL-...`, `DEV-...`, `RES-...`) and strict non-diagnostic medical guardrails.
-  8. **Analytics (`src/pages/AnalyticsPage.tsx`)**: Gait velocity trends, room dwell-time heatmaps, nocturnal restlessness, and PyTorch vs. baseline model evaluation metrics.
-  9. **Caregivers (`src/pages/CaregiversPage.tsx`)**: Caregiver roster, RBAC role badges, shift availability, and escalation priority order.
-  10. **Subscriptions & Billing (`src/pages/SubscriptionsPage.tsx`)**: Dual-region billing integration for **Razorpay (India — INR)** and **Stripe (European Union — EUR)** with HMAC-SHA256 verified webhooks.
-  11. **Settings & Privacy (`src/pages/SettingsPage.tsx`)**: **EU GDPR (Art. 17 & 20)** and **Indian DPDP Act 2023** consent ledger, one-click JSON data portability export, cryptographic right-to-erasure, and security audit logs.
+## Separate FastAPI, mobile and infrastructure projects
 
 ### 2. FastAPI Backend & Relational/NoSQL Persistence (`backend/`)
 - **19 REST & WebSocket API Domains** (`backend/app/api/router.py`) + live WebSocket hub (`/api/v1/ws/live/{household_id}`).
@@ -42,7 +32,7 @@ EPO is a privacy-first, non-intrusive **60GHz mmWave Radar Intelligent Elderly C
 
 ## Quick Start (Local Development)
 
-### 1. Frontend Web Application (Vite + React 19 + TypeScript)
+### 1. Frontend Web Application (Node.js 22.19+, Vite + React 19 + TypeScript)
 ```bash
 npm install
 npm run dev
@@ -73,7 +63,7 @@ npx expo start
 
 ---
 
-## Demo Credentials (Pre-Seeded RBAC Accounts)
+## FastAPI demo credentials (separate from web sign-in)
 
 | Role | Email | Password | Region / Scope |
 | :--- | :--- | :--- | :--- |

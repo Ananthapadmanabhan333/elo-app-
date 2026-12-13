@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import { useState, useEffect } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import { monitor } from '@/store/useEpoStore';
+import { ToastContainer } from '@/components/ui/Primitives';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PreLoginPage } from '@/pages/PreLoginPage';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -15,60 +18,50 @@ import { CaregiversPage } from '@/pages/CaregiversPage';
 import { SubscriptionsPage } from '@/pages/SubscriptionsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 60_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
 export function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return sessionStorage.getItem('epo_authenticated') === 'true';
-    }
-    return false;
-  });
+  const [user, setUser] = useState<User | null | undefined>();
+  const [recovering, setRecovering] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery'
+  );
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (!session) setRecovering(false);
+      setUser(session?.user ?? null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
+    if (user && !recovering) return monitor(user);
+  }, [user?.id, recovering]);
 
+  if (user === undefined) return <div className="p-8 text-center">Checking session…</div>;
+  if (!user || recovering) return (
+    <BrowserRouter>
+      <PreLoginPage recoveryEmail={recovering ? user?.email : undefined}
+        onLoginSuccess={() => setRecovering(false)} />
+      <ToastContainer />
+    </BrowserRouter>
+  );
   return (
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/login"
-            element={<PreLoginPage onLoginSuccess={() => setIsAuthenticated(true)} />}
-          />
-          <Route
-            path="/welcome"
-            element={<PreLoginPage onLoginSuccess={() => setIsAuthenticated(true)} />}
-          />
-          <Route
-            element={
-              isAuthenticated ? (
-                <AppLayout onSignOut={() => setIsAuthenticated(false)} />
-              ) : (
-                <PreLoginPage onLoginSuccess={() => setIsAuthenticated(true)} />
-              )
-            }
-          >
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/live-monitoring" element={<LiveMonitoringPage />} />
-            <Route path="/fall-events" element={<FallEventsPage />} />
-            <Route path="/emergency-centre" element={<EmergencyCentrePage />} />
-            <Route path="/residents" element={<ResidentsPage />} />
-            <Route path="/devices" element={<DevicesPage />} />
-            <Route path="/ai-assistant" element={<AiAssistantPage />} />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-            <Route path="/caregivers" element={<CaregiversPage />} />
-            <Route path="/subscriptions" element={<SubscriptionsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/live-monitoring" element={<LiveMonitoringPage />} />
+          <Route path="/fall-events" element={<FallEventsPage />} />
+          <Route path="/emergency-centre" element={<EmergencyCentrePage />} />
+          <Route path="/residents" element={<ResidentsPage />} />
+          <Route path="/devices" element={<DevicesPage />} />
+          <Route path="/ai-assistant" element={<AiAssistantPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/caregivers" element={<CaregiversPage />} />
+          <Route path="/subscriptions" element={<SubscriptionsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }
 export default App;

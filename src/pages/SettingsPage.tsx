@@ -13,7 +13,7 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { useEpoStore } from '@/store/useEpoStore';
-import { apiFetch } from '@/lib/apiClient';
+import { monitorStore } from '@/store/monitor';
 import { Button, Card } from '@/components/ui/Primitives';
 import { cn } from '@/lib/utils';
 
@@ -42,7 +42,7 @@ export function SettingsPage() {
     households.find((h) => h.id === currentHouseholdId) ?? households[0];
   const [householdAddress, setHouseholdAddress] = useState(currentHousehold?.address ?? '');
   const [emergencyNum, setEmergencyNum] = useState(currentHousehold?.emergencyNumber ?? '');
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const auditLogs: any[] = [];
 
   useEffect(() => {
     setProfileForm(settings.profile);
@@ -53,21 +53,11 @@ export function SettingsPage() {
     setEmergencyNum(currentHousehold?.emergencyNumber ?? '');
   }, [currentHousehold?.id, currentHousehold?.address, currentHousehold?.emergencyNumber]);
 
-  useEffect(() => {
-    if ((activeTab === 'security' || activeTab === 'privacy') && currentHouseholdId) {
-      apiFetch(`/audit-logs?household_id=${encodeURIComponent(currentHouseholdId)}`)
-        .then((res) => {
-          if (res?.items) setAuditLogs(res.items);
-        })
-        .catch(() => {});
-    }
-  }, [activeTab, currentHouseholdId]);
-
   const handleGdprDataExport = async () => {
     try {
-      const bundle = await apiFetch(
-        `/privacy/data-export?household_id=${encodeURIComponent(currentHouseholdId)}`
-      );
+      const { home, devices, sync } = monitorStore.getState();
+      if (sync !== 'Shared' && sync !== 'Browser') throw Error('Household data unavailable');
+      const bundle = { household: home, devices, profile: settings.profile };
       const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

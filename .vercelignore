@@ -8,3 +8,5 @@ infra/
 *.sqlite3
 requirements.txt
 pytest.ini
+
+.household/

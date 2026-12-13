@@ -8,10 +8,13 @@
     "backend": ".venv\\Scripts\\python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000",
     "test:backend": ".venv\\Scripts\\python -m pytest backend/tests/test_epo_backend.py -v",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "start": "node --experimental-strip-types server/start.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",
+    "@supabase/supabase-js": "^2.119.0",
     "@tanstack/react-query": "^5.66.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -30,9 +33,9 @@
     "@types/node": "^22.13.4",
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
     "tailwindcss": "^4.0.6",
     "typescript": "~5.7.2",
-    "vite": "^6.1.0",
-    "@vitejs/plugin-react": "^4.3.4"
+    "vite": "^6.1.0"
   }
 }

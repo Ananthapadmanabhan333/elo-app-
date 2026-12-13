@@ -48,6 +48,8 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
   const location = useLocation();
   const {
     backendConnected,
+    realtime,
+    sync,
     currentUserRole,
     initializeBackendSync,
     signOutReset,
@@ -234,12 +236,9 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
           <button
             onClick={() =>
               addToast({
-                title: backendConnected
-                  ? 'FastAPI Backend & WebSocket Stream Connected'
-                  : 'All EPO Cloud & Radar Nodes Operational',
-                description:
-                  'PostgreSQL/SQLAlchemy relational store, DynamoDB 60GHz IoT telemetry, and Cognito RBAC active.',
-                variant: 'success',
+                title: backendConnected ? 'Supabase connected' : 'Sensor connection · ' + sync,
+                description: devices.length + ' devices · ' + (realtime ? 'Realtime connected' : 'Waiting for Realtime'),
+                variant: backendConnected ? 'success' : 'warning',
               })
             }
             className="w-full text-left p-3.5 rounded-xl bg-[#0B3B2D]/90 hover:bg-[#0E4837] border border-emerald-500/20 flex items-center gap-3 transition-colors cursor-pointer"
@@ -248,9 +247,9 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
               <CheckCircle2 className="w-5 h-5 text-emerald-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-white truncate">System Operational</p>
+              <p className="text-xs font-semibold text-white truncate">{backendConnected ? 'System Operational' : sync}</p>
               <p className="text-[11px] text-emerald-200/75 truncate">
-                {backendConnected ? 'API & WebSockets Live' : 'All services online'}
+                {realtime ? 'Realtime connected' : backendConnected ? 'Polling sensors' : 'Waiting for data'}
               </p>
             </div>
           </button>
@@ -568,10 +567,7 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
                     <button
                       onClick={() => {
                         setProfileOpen(false);
-                        sessionStorage.removeItem('epo_authenticated');
                         signOutReset();
-                        if (onSignOut) onSignOut();
-                        navigate('/login');
                       }}
                       className="w-full text-left px-3 py-2 rounded-lg text-xs font-bold text-[#E5484D] hover:bg-red-50 cursor-pointer"
                     >

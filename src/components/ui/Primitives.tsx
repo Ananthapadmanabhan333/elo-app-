@@ -67,7 +67,7 @@ export function Card({
   );
 }
 
-export function PostureBadge({ posture, size = 'md' }: { posture: PostureState; size?: 'sm' | 'md' }) {
+export function PostureBadge({ posture, size = 'md' }: { posture: PostureState | null; size?: 'sm' | 'md' }) {
   const styles: Record<PostureState, { bg: string; text: string; dot: string }> = {
     Walking: {
       bg: 'bg-emerald-50 border-emerald-200/80',
@@ -95,7 +95,7 @@ export function PostureBadge({ posture, size = 'md' }: { posture: PostureState; 
       dot: 'bg-slate-500',
     },
   };
-  const st = styles[posture] ?? styles.Walking;
+  const st = posture ? styles[posture] : styles.Inactivity;
 
   return (
     <span
@@ -107,16 +107,16 @@ export function PostureBadge({ posture, size = 'md' }: { posture: PostureState; 
       )}
     >
       <span className={cn('w-2 h-2 rounded-full', st.dot)} />
-      {posture}
+      {posture ?? '—'}
     </span>
   );
 }
 
-export function SeverityBadge({ severity }: { severity: FallSeverity | 'Normal' | 'Critical' }) {
+export function SeverityBadge({ severity }: { severity: null | FallSeverity | 'Normal' | 'Critical' }) {
   if (severity === 'High' || severity === 'Critical') {
     return (
       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#FFEFEF] text-[#D9383A] border border-red-200/70">
-        {severity}
+        {severity ?? '—'}
       </span>
     );
   }
@@ -129,7 +129,7 @@ export function SeverityBadge({ severity }: { severity: FallSeverity | 'Normal' 
   }
   return (
     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-      {severity}
+      {severity ?? '—'}
     </span>
   );
 }
@@ -148,10 +148,11 @@ export function FallStatusBadge({ status }: { status: FallStatus }) {
           Resolved
         </span>
       );
+    case 'Fall detected':
     case 'False Alarm':
       return (
         <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
-          False Alarm
+          {status}
         </span>
       );
     case 'Active Emergency':

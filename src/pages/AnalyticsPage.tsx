@@ -24,7 +24,6 @@ import {
   Line,
 } from 'recharts';
 import {
-  FALL_EVENTS_TREND_30_DAYS,
   ANALYTICS_ACTIVITY_DISTRIBUTION,
   WALKING_SITTING_WEEKLY_DATA,
 } from '@/data/mockData';
@@ -34,7 +33,7 @@ import { Button, Card, Modal } from '@/components/ui/Primitives';
 export function AnalyticsPage() {
   const {
     residents,
-    fallEvents,
+    fallEvents: history,
     devices,
     caregivers,
     addToast,
@@ -44,13 +43,26 @@ export function AnalyticsPage() {
   const [period, setPeriod] = useState<'daily' | 'weekly' | '30d'>('30d');
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
+  const days = period === 'daily' ? 1 : period === 'weekly' ? 7 : 30;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - days + 1);
+  const fallEvents = history.filter(e => e.recordedAt >= start.getTime());
+  const fallTrend = !fallEvents.length ? [] : Array.from({ length: days }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(date.getDate() + index);
+    return {
+      date: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      falls: fallEvents.filter(e => new Date(e.recordedAt).toDateString() === date.toDateString()).length,
+    };
+  });
   const activeModelVersion = aiModelGovernance?.active_model_version ?? '';
   const evalReport = activeModelVersion
     ? aiModelGovernance?.evaluations?.[activeModelVersion]
     : null;
 
   const avgSleepHrs =
-    residents.length > 0
+    residents.some(r => r.sleepHours > 0)
       ? `${(residents.reduce((sum, r) => sum + r.sleepHours, 0) / residents.length).toFixed(1)} hrs`
       : '--';
   const activeCaregivers = caregivers.filter((c) => c.avgResponseTimeMin > 0);
@@ -62,7 +74,7 @@ export function AnalyticsPage() {
         ).toFixed(1)} min`
       : '--';
   const avgUptimeLabel =
-    devices.length > 0
+    devices.some(d => d.diagnostics.uptimePercent > 0)
       ? `${(
           devices.reduce((sum, d) => sum + d.diagnostics.uptimePercent, 0) / devices.length
         ).toFixed(2)}%`
@@ -147,11 +159,11 @@ export function AnalyticsPage() {
             </div>
             <div>
               <p className="text-2xl font-extrabold text-slate-900 leading-none">
-                {residents.length > 0 ? `${Math.round((residents.filter((r) => r.posture !== 'Inactivity').length / residents.length) * 100)}%` : '--'}
+                {residents.some(r => r.posture) ? `${Math.round((residents.filter((r) => r.posture !== 'Inactivity').length / residents.length) * 100)}%` : '--'}
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Activity Rate</p>
               <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
-                {residents.length > 0 ? 'Live' : 'No data'}
+                {residents.some(r => r.posture) ? 'Live' : 'No data'}
               </span>
             </div>
           </div>
@@ -166,7 +178,7 @@ export function AnalyticsPage() {
               <p className="text-2xl font-extrabold text-slate-900 leading-none">{avgSleepHrs}</p>
               <p className="text-xs font-medium text-slate-500 mt-1">Avg. Sleep</p>
               <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
-                {residents.length > 0 ? 'Tracked' : 'No data'}
+                {residents.some(r => r.sleepHours > 0) ? 'Tracked' : 'No data'}
               </span>
             </div>
           </div>
@@ -207,7 +219,7 @@ export function AnalyticsPage() {
           </div>
 
           <div className="h-[250px] w-full">
-            {FALL_EVENTS_TREND_30_DAYS.length === 0 ? (
+            {fallTrend.length === 0 ? (
               <div className="h-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-6">
                 <p className="text-sm font-semibold text-slate-700">No fall trend data yet</p>
                 <p className="text-xs text-slate-500 mt-1 max-w-xs">
@@ -217,7 +229,7 @@ export function AnalyticsPage() {
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
-                  data={FALL_EVENTS_TREND_30_DAYS}
+                  data={fallTrend}
                   margin={{ top: 10, right: 10, left: -24, bottom: 0 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />

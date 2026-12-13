@@ -15,6 +15,7 @@ import {
   Clock,
   Sliders,
 } from 'lucide-react';
+import { markersFor, occupancy } from '@/store/eloData';
 import { useEpoStore } from '@/store/useEpoStore';
 import { PostureState, RoomId, SimulatorScenarioType } from '@/types/epo';
 import {
@@ -32,6 +33,7 @@ export function LiveMonitoringPage() {
   const navigate = useNavigate();
   const {
     residents,
+    rooms,
     devices,
     households,
     currentHouseholdId,
@@ -55,7 +57,13 @@ export function LiveMonitoringPage() {
     residents.find((r) => r.id === selectedResidentId) ?? residents[0];
   const onlineDevices = devices.filter((d) => d.status === 'Online');
   const activeEmergencies = fallEvents.filter((f) => f.status === 'Active Emergency');
-  const deviceInRoom = (room: RoomId) => devices.find((d) => d.room === room);
+  const markers = markersFor(rooms);
+  const deviceInRoom = (room: RoomId) => {
+    const reading = rooms.find(r => r.name === room && r.state);
+    return reading ? { name: reading.devices[0] + ' · ' + occupancy(reading) } : null;
+  };
+  const liveStatus = rooms.some(r => r.state === 'Live') ? 'Live'
+    : rooms.some(r => r.state === 'Delayed') ? 'Delayed' : devices.length ? 'Offline' : '—';
 
   return (
     <div className="space-y-6">
@@ -91,7 +99,7 @@ export function LiveMonitoringPage() {
           <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#0E7C55]">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
             <span className="w-2 h-2 rounded-full bg-emerald-500 -ml-4" />
-            Live
+            {liveStatus}
           </span>
         </div>
       </div>
@@ -339,16 +347,16 @@ export function LiveMonitoringPage() {
                 </div>
 
                 {/* Resident Markers on Floor Plan */}
-                {residents
+                {markers
                   .filter((r) => selectedRoomFilter === 'All' || r.room === selectedRoomFilter)
                   .map((res) => {
-                    const isSelected = res.id === selectedResident?.id;
+                    const isSelected = res.id === selectedResidentId;
                     const markerColor =
-                      res.posture === 'Walking'
+                      !res.stale && !res.fall && (!res.posture || res.posture === 'Walking')
                         ? 'bg-[#0E7C55] ring-emerald-400/50'
                         : res.posture === 'Sitting'
                         ? 'bg-blue-600 ring-blue-400/50'
-                        : res.posture === 'Inactivity'
+                        : res.fall || res.posture === 'Inactivity'
                         ? 'bg-amber-500 ring-amber-400/50'
                         : 'bg-purple-600 ring-purple-400/50';
 
@@ -364,7 +372,7 @@ export function LiveMonitoringPage() {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedResidentId(res.id);
+                            setSelectedResidentId(isSelected ? '' : res.id);
                           }}
                           className={cn(
                             'relative w-10 h-10 rounded-full text-white flex items-center justify-center shadow-lg ring-4 transition-transform cursor-pointer hover:scale-110',
@@ -443,7 +451,7 @@ export function LiveMonitoringPage() {
                     Simulate {selectedResident.name}:
                   </span>
                   <select
-                    value={selectedResident.posture}
+                    value={selectedResident.posture ?? ''}
                     onChange={(e) =>
                       updateResidentPostureAndRoom(
                         selectedResident.id,
@@ -541,7 +549,7 @@ export function LiveMonitoringPage() {
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-xs font-semibold text-slate-800">
                   <CheckCircle2 className="w-4 h-4 text-[#0E7C55] shrink-0" />
-                  <span>{residents.length} Residents Active</span>
+                  <span>{rooms.filter(r => r.state === 'Live' && !r.simulated).reduce((total, r) => total + (r.people ?? 0), 0)} Residents Active</span>
                 </div>
                 <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-xs font-semibold text-slate-800">
                   <CheckCircle2 className="w-4 h-4 text-[#0E7C55] shrink-0" />
@@ -675,7 +683,7 @@ export function LiveMonitoringPage() {
                 Target: TI IWRL6432 60GHz Radar + ESP32-S3 Gateway
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-[#0E7C55] border border-emerald-200">
-                AI Model: {aiModelGovernance?.active_model_version ?? 'v2.4.0-pytorch-iwrl6432'}
+                AI Model: {aiModelGovernance?.active_model_version ?? '—'}
               </span>
             </div>
             <h2 className="text-base font-extrabold text-slate-900 mt-2">
@@ -743,7 +751,7 @@ export function LiveMonitoringPage() {
           <div className="flex flex-wrap items-center gap-4">
             <span>
               <strong>MQTT Broker:</strong>{' '}
-              {iotArchitecture?.broker?.endpoint ?? 'a3epocare-ats.iot.eu-central-1.amazonaws.com'}:8883
+              {iotArchitecture?.broker?.endpoint ?? '—'}
             </span>
             <span>
               <strong>Validated Events:</strong>{' '}

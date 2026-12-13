@@ -21,6 +21,7 @@ export function EmergencyCentrePage() {
   const navigate = useNavigate();
   const {
     emergencyAlerts,
+    safetyKnown,
     households,
     caregivers,
     currentHouseholdId,
@@ -36,7 +37,7 @@ export function EmergencyCentrePage() {
   const [resolutionText, setResolutionText] = useState('');
 
   const currentHousehold = households.find((h) => h.id === currentHouseholdId) ?? households[0];
-  const emergencyNumber = currentHousehold?.emergencyNumber ?? '108 / 112 Emergency Dispatch';
+  const emergencyNumber = currentHousehold?.emergencyNumber || '—';
   const regionCode = currentHousehold?.regionCode ?? 'IN';
   const householdName = currentHousehold?.name ?? 'Current Household';
   const stage1Caregiver = caregivers[0]?.name ?? 'Primary Caregiver (Not configured)';
@@ -69,7 +70,7 @@ export function EmergencyCentrePage() {
             >
               {activeAlerts.length > 0
                 ? `${activeAlerts.length} Active Alert(s)`
-                : 'All Clear'}
+                : safetyKnown ? 'All Clear' : '—'}
             </span>
           </div>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -82,9 +83,8 @@ export function EmergencyCentrePage() {
             variant="outline"
             onClick={() =>
               addToast({
-                title: `Emergency Bridge Connected (${emergencyNumber})`,
-                description: 'Voice & telemetry link verified with local paramedic dispatch.',
-                variant: 'success',
+                title: 'Dispatch testing is unavailable on this backend.',
+                variant: 'warning',
               })
             }
           >
@@ -146,8 +146,7 @@ export function EmergencyCentrePage() {
               No Unresolved Emergencies
             </h3>
             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              All household radar sensors are operating normally. Click &ldquo;Simulate Fall
-              Emergency&rdquo; above to test the live escalation and confirmation workflow.
+              {activeAlerts.length === 0 && 'No open emergency signals recorded.'}
             </p>
           </Card>
         ) : (

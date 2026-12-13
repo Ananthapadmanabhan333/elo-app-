@@ -29,7 +29,7 @@ export function SubscriptionsPage() {
   const [billingModalOpen, setBillingModalOpen] = useState(false);
 
   const region = settings.localization.currencyRegion;
-  const currentPlan = plans.find((p) => p.id === currentPlanId) ?? plans[1];
+  const currentPlan = plans.find((p) => p.id === currentPlanId) ?? { name: '—', priceInr: 0, priceEur: 0, features: [] };
 
   const formatPlanPrice = (plan: typeof currentPlan) =>
     region === 'IN' ? `₹${plan.priceInr}` : `€${plan.priceEur}`;
@@ -104,7 +104,7 @@ export function SubscriptionsPage() {
                   subscriptionStatus === 'Active' ? 'bg-emerald-500' : 'bg-amber-500'
                 )}
               />
-              {subscriptionStatus}
+              {subscriptionStatus ?? '—'}
             </span>
           </div>
 
@@ -341,9 +341,8 @@ export function SubscriptionsPage() {
               size="sm"
               onClick={() =>
                 addToast({
-                  title: 'Payment Method Verified',
-                  description: 'Auto-debit mandate active for EPO Home Pro.',
-                  variant: 'success',
+                  title: 'Mandate verification is unavailable on this backend.',
+                  variant: 'warning',
                 })
               }
             >

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { rememberStation, supabase } from '@/lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -23,6 +24,7 @@ import {
 import { useEpoStore } from '@/store/useEpoStore';
 
 interface PreLoginPageProps {
+  recoveryEmail?: string;
   onLoginSuccess?: () => void;
 }
 
@@ -81,15 +83,15 @@ const ELDERLY_CARE_VIDEOS = [
   },
 ];
 
-export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
+export function PreLoginPage({ onLoginSuccess, recoveryEmail }: PreLoginPageProps) {
   const navigate = useNavigate();
   const {
     initializeBackendSync,
     registerHouseholdAccount,
     addToast,
-    residents,
-    updateSettings,
   } = useEpoStore();
+  // A sign-out can render this page before the monitor cleanup effect runs.
+  const residents: ReturnType<typeof useEpoStore.getState>['residents'] = [];
 
   const [authTab, setAuthTab] = useState<'signin' | 'register'>('signin');
   const [videoIdx, setVideoIdx] = useState(0);
@@ -97,7 +99,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sign In form state
-  const [loginEmail, setLoginEmail] = useState('');
+  const [loginEmail, setLoginEmail] = useState(recoveryEmail ?? '');
   const [loginPassword, setLoginPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [resetSent, setResetSent] = useState(false);
@@ -113,31 +115,49 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
   const activeVideo = ELDERLY_CARE_VIDEOS[videoIdx] ?? ELDERLY_CARE_VIDEOS[0];
 
   const completeEntryToApp = () => {
-    sessionStorage.setItem('epo_authenticated', 'true');
     if (onLoginSuccess) {
       onLoginSuccess();
     }
     navigate('/');
   };
 
+  const authError = (error: unknown) => addToast({
+    title: error instanceof Error ? error.message : 'Could not connect to Supabase.',
+    variant: 'danger',
+  });
+
+  const requestReset = async () => {
+    const email = loginEmail.trim();
+    if (!email) return addToast({ title: 'Enter your email address first.', variant: 'warning' });
+    setIsSubmitting(true);
+    setResetSent(false);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + '/login',
+      });
+      if (error) throw error;
+      setResetSent(true);
+    } catch (error) {
+      authError(error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const email = loginEmail.trim();
-      const ok = await initializeBackendSync(email, loginPassword);
-      if (!ok) {
-        updateSettings('profile', {
-          email,
-          fullName: email.split('@')[0] || 'Account Owner',
-        });
+      if (recoveryEmail) {
+        const { error } = await supabase.auth.updateUser({ password: loginPassword });
+        if (error) throw error;
+      } else {
+        rememberStation(rememberMe);
+        if (!await initializeBackendSync(loginEmail.trim(), loginPassword)) return;
       }
-      addToast({
-        title: 'Signed in to EPO Elderly Care',
-        description: `Welcome, ${email}`,
-        variant: 'success',
-      });
       completeEntryToApp();
+    } catch (error) {
+      authError(error);
     } finally {
       setIsSubmitting(false);
     }
@@ -155,19 +175,22 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
     }
     setIsSubmitting(true);
     try {
-      await registerHouseholdAccount({
+      rememberStation(true);
+      const signedIn = await registerHouseholdAccount({
         fullName: regName.trim(),
         email: regEmail.trim(),
         password: regPassword,
         householdName: regHousehold.trim() || 'My Household',
         regionCode: regRegion,
       });
-      addToast({
-        title: 'Household Workspace Created',
-        description: `Welcome ${regName || 'Caregiver'}! ${regHousehold || 'Your household'} is now active.`,
-        variant: 'success',
-      });
-      completeEntryToApp();
+      if (signedIn) completeEntryToApp();
+      else {
+        setLoginEmail(regEmail.trim());
+        setRegPassword('');
+        setAuthTab('signin');
+      }
+    } catch (error) {
+      authError(error);
     } finally {
       setIsSubmitting(false);
     }
@@ -465,7 +488,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAuthTab('register')}
+                      onClick={() => !recoveryEmail && setAuthTab('register')}
                       className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all truncate cursor-pointer ${
                         authTab === 'register'
                           ? 'bg-[#0E7C55] text-white shadow-xs'
@@ -491,7 +514,8 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                             type="email"
                             required
                             value={loginEmail}
-                            onChange={(e) => setLoginEmail(e.target.value)}
+                            readOnly={!!recoveryEmail}
+                            onChange={(e) => { setLoginEmail(e.target.value); setResetSent(false); }}
                             placeholder="name@example.com"
                             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-slate-900 focus:outline-none focus:border-[#0E7C55]"
                           />
@@ -500,10 +524,10 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
 
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
-                          <label className="block text-xs font-bold text-slate-700">Password</label>
+                          <label className="block text-xs font-bold text-slate-700">{recoveryEmail ? 'New password' : 'Password'}</label>
                           <button
                             type="button"
-                            onClick={() => setResetSent(true)}
+                            onClick={requestReset} disabled={isSubmitting}
                             className="text-xs font-semibold text-[#0E7C55] hover:underline cursor-pointer"
                           >
                             Forgot password?
@@ -548,7 +572,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                         disabled={isSubmitting}
                         className="w-full py-3 px-4 rounded-xl bg-[#0E7C55] hover:bg-[#0b6444] text-white font-bold text-sm shadow-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        {isSubmitting ? 'Signing In...' : 'Sign In to Care Dashboard'}
+                        {isSubmitting ? 'Signing In...' : recoveryEmail ? 'Save New Password' : 'Sign In to Care Dashboard'}
                         <ArrowRight className="w-4 h-4" />
                       </button>
 
@@ -556,7 +580,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                         New to EPO?{' '}
                         <button
                           type="button"
-                          onClick={() => setAuthTab('register')}
+                          onClick={() => !recoveryEmail && setAuthTab('register')}
                           className="font-bold text-[#0E7C55] hover:underline cursor-pointer"
                         >
                           Create a household account →
@@ -971,7 +995,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
 
                   <a
                     href="#auth-portal"
-                    onClick={() => setAuthTab('register')}
+                    onClick={() => !recoveryEmail && setAuthTab('register')}
                     className={`mt-6 w-full py-2.5 px-4 rounded-xl font-bold text-xs text-center transition-colors block ${
                       plan.popular
                         ? 'bg-[#0E7C55] hover:bg-[#0b6444] text-white'

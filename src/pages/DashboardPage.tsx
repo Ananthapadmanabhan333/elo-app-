@@ -46,6 +46,8 @@ export function DashboardPage() {
   const navigate = useNavigate();
   const {
     residents,
+    rooms,
+    safetyKnown,
     fallEvents,
     devices,
     dashboardEvents,
@@ -93,13 +95,16 @@ export function DashboardPage() {
   };
 
   const onlineDevices = devices.filter((d) => d.status === 'Online');
-  const activeEmergencies = fallEvents.filter((f) => f.status === 'Active Emergency');
+  const activeEmergencies = fallEvents.filter(f => f.status === 'Active Emergency' || f.status === 'Acknowledged');
+  const physical = rooms.filter(r => r.state && !r.simulated);
+  const hasFall = physical.some(r => r.fall && r.state !== 'Offline');
+  const safety = hasFall ? 'Fall detected' : safetyKnown ? 'All clear' : '—';
   const avgHeartRate =
-    residents.length > 0
+    residents.some(r => r.heartRate > 0)
       ? Math.round(residents.reduce((acc, r) => acc + r.heartRate, 0) / residents.length)
       : null;
   const avgSleep =
-    residents.length > 0
+    residents.some(r => r.sleepHours > 0)
       ? (residents.reduce((acc, r) => acc + r.sleepHours, 0) / residents.length).toFixed(1)
       : null;
 
@@ -358,7 +363,7 @@ export function DashboardPage() {
                     : 'text-lg font-extrabold text-red-600 leading-tight mt-0.5'
                 }
               >
-                {activeEmergencies.length === 0 ? 'All clear' : `${activeEmergencies.length} Emergency`}
+                {activeEmergencies.length === 0 ? safety : `${activeEmergencies.length} Emergency`}
               </p>
               <p
                 className={
@@ -368,7 +373,7 @@ export function DashboardPage() {
                 }
               >
                 {activeEmergencies.length === 0
-                  ? 'No active emergencies'
+                  ? safetyKnown ? 'No active emergencies' : 'No data'
                   : 'Tap to respond immediately'}
               </p>
             </div>

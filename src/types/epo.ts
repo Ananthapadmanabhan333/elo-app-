@@ -4,9 +4,9 @@ export type RiskLevel = 'Normal' | 'Low Activity' | 'Medium' | 'High' | 'Fall De
 
 export type FallSeverity = 'High' | 'Medium' | 'Low';
 
-export type FallStatus = 'Active Emergency' | 'Acknowledged' | 'Resolved' | 'False Alarm';
+export type FallStatus = 'Fall detected' | 'Active Emergency' | 'Acknowledged' | 'Resolved' | 'False Alarm';
 
-export type RoomId = 'Bedroom 1' | 'Bedroom 2' | 'Living Room' | 'Kitchen' | 'Bathroom';
+export type RoomId = string;
 
 export interface EmergencyContact {
   id: string;
@@ -38,9 +38,9 @@ export interface Resident {
   room: RoomId;
   assignedDeviceId: string;
   assignedDeviceName: string;
-  status: 'Active' | 'Resting' | 'Attention Needed';
-  posture: PostureState;
-  riskLevel: RiskLevel;
+  status: null | 'Active' | 'Resting' | 'Attention Needed';
+  posture: PostureState | null;
+  riskLevel: RiskLevel | null;
   heartRate: number;
   respirationRate: number;
   sleepHours: number;
@@ -66,6 +66,7 @@ export interface TimelineStep {
 export interface FallEvent {
   id: string; // e.g., FALL-10293
   householdId: string;
+  recordedAt: number;
   residentId: string;
   residentName: string;
   residentAvatar: string;
@@ -73,7 +74,7 @@ export interface FallEvent {
   timestamp: string; // e.g. Oct 31, 14:32
   fullTimestamp: string; // e.g. Oct 31, 2026, 14:32:15
   confidence: number; // e.g. 94
-  severity: FallSeverity;
+  severity: FallSeverity | null;
   status: FallStatus;
   durationSeconds: number;
   assignedCaregiverId?: string;
@@ -88,7 +89,7 @@ export interface FallEvent {
 
 export interface DeviceDiagnostics {
   radarFrequencyGhz: number;
-  pointCloudDensity: 'Optimal' | 'Moderate' | 'Degraded';
+  pointCloudDensity: null | 'Optimal' | 'Moderate' | 'Degraded';
   latencyMs: number;
   packetLossPercent: number;
   cpuTempCelsius: number;
@@ -103,11 +104,11 @@ export interface Device {
   householdId: string;
   name: string; // e.g., EPO Sense #001
   serialNumber: string;
-  model: 'EPO Sense Pro 60GHz' | 'EPO Sense Bath IP67' | 'EPO Care Hub LTE';
+  model: null | 'EPO Sense Pro 60GHz' | 'EPO Sense Bath IP67' | 'EPO Care Hub LTE';
   room: RoomId;
   assignedResidentId?: string;
   assignedResidentName?: string;
-  status: 'Online' | 'Offline' | 'Updating' | 'Maintenance';
+  status: 'Delayed' | 'Online' | 'Offline' | 'Updating' | 'Maintenance';
   signalStrength: number; // 0-100
   batteryLevel: number | null; // backup battery % or null if AC only
   hasBatteryBackup: boolean;
@@ -123,9 +124,9 @@ export interface Caregiver {
   name: string;
   email: string;
   phone: string;
-  role: 'Household Owner' | 'Primary Caregiver' | 'Family Member' | 'Medical Specialist';
+  role: string;
   avatar: string;
-  status: 'On Duty' | 'Available' | 'Off Duty' | 'Invited';
+  status: null | 'On Duty' | 'Available' | 'Off Duty' | 'Invited';
   assignedResidentIds: string[];
   permissions: {
     acknowledgeEmergencies: boolean;
@@ -155,7 +156,7 @@ export interface EmergencyAlert {
   room: RoomId;
   severity: 'Critical' | 'High' | 'Medium';
   status: 'Unconfirmed' | 'Confirmed Emergency' | 'Acknowledged' | 'Escalated' | 'Resolved';
-  escalationStage: 1 | 2 | 3; // 1: Primary Caregiver, 2: All Family + Neighbour, 3: Emergency Services (108/112)
+  escalationStage: 0 | 1 | 2 | 3; // 1: Primary Caregiver, 2: All Family + Neighbour, 3: Emergency Services (108/112)
   detectedAt: string;
   acknowledgedBy?: string;
   resolvedAt?: string;
@@ -174,7 +175,7 @@ export interface DashboardEventItem {
   subtitle: string;
   room: RoomId;
   residentName: string;
-  severity: 'High' | 'Medium' | 'Normal';
+  severity: 'High' | 'Medium' | 'Normal' | null;
   time: string;
   linkedFallEventId?: string;
 }
@@ -236,8 +237,8 @@ export interface Household {
   id: string;
   name: string;
   city: string;
-  country: 'India' | 'Germany (EU)';
-  regionCode: 'IN' | 'EU';
+  country: null | 'EU' | 'India' | 'Germany (EU)';
+  regionCode: null | 'IN' | 'EU';
   address: string;
   emergencyNumber: string;
   timezone: string;
