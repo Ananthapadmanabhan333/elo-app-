@@ -242,7 +242,7 @@ class ActivityEvent(Base):
     id = Column(String(64), primary_key=True)
     household_id = Column(String(64), ForeignKey("households.id", ondelete="CASCADE"), nullable=False, index=True)
     resident_id = Column(String(64), ForeignKey("residents.id", ondelete="CASCADE"), nullable=False, index=True)
-    resident_name = Column(String(128), nullable=False, default="Grandma")
+    resident_name = Column(String(128), nullable=False, default="")
     room_name = Column(String(128), nullable=False)
     activity_type = Column(String(64), nullable=False)  # Walking | Sitting | Standing | Lying | Inactivity
     severity = Column(String(32), nullable=False, default="Normal")

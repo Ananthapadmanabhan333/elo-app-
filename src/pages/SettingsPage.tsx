@@ -40,8 +40,8 @@ export function SettingsPage() {
   const [profileForm, setProfileForm] = useState(settings.profile);
   const currentHousehold =
     households.find((h) => h.id === currentHouseholdId) ?? households[0];
-  const [householdAddress, setHouseholdAddress] = useState(currentHousehold.address);
-  const [emergencyNum, setEmergencyNum] = useState(currentHousehold.emergencyNumber);
+  const [householdAddress, setHouseholdAddress] = useState(currentHousehold?.address ?? '');
+  const [emergencyNum, setEmergencyNum] = useState(currentHousehold?.emergencyNumber ?? '');
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   useEffect(() => {
@@ -49,7 +49,12 @@ export function SettingsPage() {
   }, [settings.profile]);
 
   useEffect(() => {
-    if (activeTab === 'security' || activeTab === 'privacy') {
+    setHouseholdAddress(currentHousehold?.address ?? '');
+    setEmergencyNum(currentHousehold?.emergencyNumber ?? '');
+  }, [currentHousehold?.id, currentHousehold?.address, currentHousehold?.emergencyNumber]);
+
+  useEffect(() => {
+    if ((activeTab === 'security' || activeTab === 'privacy') && currentHouseholdId) {
       apiFetch(`/audit-logs?household_id=${encodeURIComponent(currentHouseholdId)}`)
         .then((res) => {
           if (res?.items) setAuditLogs(res.items);
@@ -74,7 +79,7 @@ export function SettingsPage() {
       URL.revokeObjectURL(url);
       addToast({
         title: 'GDPR / India DPDP Data Bundle Exported',
-        description: `Downloaded portable JSON archive for ${currentHousehold.name}.`,
+        description: `Downloaded portable JSON archive for ${currentHousehold?.name ?? 'your household'}.`,
         variant: 'success',
       });
     } catch (err: any) {
@@ -142,14 +147,29 @@ export function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-4">
-                <img
-                  src={profileForm.avatar}
-                  alt={profileForm.fullName}
-                  className="w-16 h-16 rounded-full object-cover border border-slate-200"
-                />
+                {profileForm.avatar ? (
+                  <img
+                    src={profileForm.avatar}
+                    alt={profileForm.fullName || 'Owner'}
+                    className="w-16 h-16 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-full bg-[#06281E] text-emerald-300 font-bold text-lg flex items-center justify-center border border-emerald-500/30">
+                    {(profileForm.fullName || profileForm.email || 'EP')
+                      .split(' ')
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((p) => p[0]?.toUpperCase())
+                      .join('')}
+                  </div>
+                )}
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{profileForm.fullName}</p>
-                  <p className="text-xs text-slate-500">{profileForm.roleTitle}</p>
+                  <p className="text-sm font-bold text-slate-900">
+                    {profileForm.fullName || 'Account Owner'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {profileForm.roleTitle || 'Household Owner'}
+                  </p>
                 </div>
               </div>
 

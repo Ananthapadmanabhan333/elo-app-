@@ -209,7 +209,9 @@ export function SubscriptionsPage() {
               <div>
                 <h2 className="text-base font-bold text-slate-900">Payment &amp; Invoice History</h2>
                 <p className="text-xs text-slate-500">
-                  Primary Method: UPI AutoPay / Visa •••• 4821 (Next renewal: Nov 01, 2026)
+                  {invoices.length > 0
+                    ? `Latest payment method: ${invoices[0].paymentMethod}`
+                    : 'No payment method configured yet'}
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setBillingModalOpen(true)}>
@@ -230,37 +232,46 @@ export function SubscriptionsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {invoices.map((inv) => (
-                    <tr key={inv.id} className="hover:bg-slate-50">
-                      <td className="py-3 px-3 font-bold text-slate-800">{inv.id}</td>
-                      <td className="py-3 px-3 text-xs text-slate-600">{inv.date}</td>
-                      <td className="py-3 px-3 text-xs font-medium text-slate-800">
-                        {inv.planName}
-                      </td>
-                      <td className="py-3 px-3 font-bold text-slate-900">
-                        {region === 'IN' ? `₹${inv.amountInr}` : `€${inv.amountEur}`}
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-[#0E7C55]">
-                          {inv.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          onClick={() =>
-                            addToast({
-                              title: `Downloaded ${inv.id}.pdf`,
-                              description: `Tax invoice for ${inv.planName} saved.`,
-                              variant: 'success',
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7C55] hover:underline cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5" /> PDF
-                        </button>
+                  {invoices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
+                        No billing invoices yet. Invoices will appear here after your first plan
+                        payment.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    invoices.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-slate-50">
+                        <td className="py-3 px-3 font-bold text-slate-800">{inv.id}</td>
+                        <td className="py-3 px-3 text-xs text-slate-600">{inv.date}</td>
+                        <td className="py-3 px-3 text-xs font-medium text-slate-800">
+                          {inv.planName}
+                        </td>
+                        <td className="py-3 px-3 font-bold text-slate-900">
+                          {region === 'IN' ? `₹${inv.amountInr}` : `€${inv.amountEur}`}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-[#0E7C55]">
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <button
+                            onClick={() =>
+                              addToast({
+                                title: `Downloaded ${inv.id}.pdf`,
+                                description: `Tax invoice for ${inv.planName} saved.`,
+                                variant: 'success',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E7C55] hover:underline cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" /> PDF
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -320,7 +331,9 @@ export function SubscriptionsPage() {
             <div>
               <p className="font-bold text-slate-900">Primary Payment Method</p>
               <p className="text-xs text-slate-500 mt-0.5">
-                UPI AutoPay (anantha@okaxis) &amp; Visa •••• 4821
+                {invoices.length > 0
+                  ? invoices[0].paymentMethod
+                  : 'No payment method linked yet (Razorpay India / Stripe EU)'}
               </p>
             </div>
             <Button
@@ -348,7 +361,7 @@ export function SubscriptionsPage() {
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
                 {subscriptionStatus === 'Active'
-                  ? 'Emergency SMS & voice dispatch will downgrade to basic app alerts after Nov 30, 2026.'
+                  ? 'Emergency SMS & voice dispatch will downgrade to basic app alerts at the end of the current billing period.'
                   : 'Resume uninterrupted 24/7 fall monitoring and caregiver escalation.'}
               </p>
             </div>

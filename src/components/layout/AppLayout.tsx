@@ -43,23 +43,14 @@ const NAV_ITEMS = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
-const DEMO_RBAC_ACCOUNTS = [
-  { email: 'anantha.p@epo-health.in', label: 'Household Owner (Anantha)' },
-  { email: 'priya.menon@munich-care.eu', label: 'Primary Caregiver (Priya)' },
-  { email: 'kavitha.rn@trivandrumhomecare.in', label: 'Secondary Caregiver (Nurse Kavitha)' },
-  { email: 'dr.meera@kimshealth.org', label: 'Family Viewer (Dr. Meera)' },
-  { email: 'admin@epo-platform.io', label: 'EPO Administrator (Platform Admin)' },
-];
-
 export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const {
     backendConnected,
     currentUserRole,
-    activeEmail,
     initializeBackendSync,
-    switchDemoRoleAccount,
+    signOutReset,
     notifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -108,8 +99,15 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
   const unreadCount = notifications.filter((n) => !n.read).length;
   const activeEmergencyCount = emergencyAlerts.filter((e) => e.status !== 'Resolved').length;
   const currentHousehold = households.find((h) => h.id === currentHouseholdId) ?? households[0];
+  const displayName = settings.profile.fullName || settings.profile.email || 'Account Owner';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || 'EP';
 
-  // Hydrate from FastAPI + PostgreSQL/SQLite + WebSocket on mount
+  // Sync with backend if an authenticated token is active
   useEffect(() => {
     initializeBackendSync();
   }, [initializeBackendSync]);
@@ -402,42 +400,48 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
                     </button>
                   </div>
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                    {notifications.map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          markNotificationRead(n.id);
-                          setNotifOpen(false);
-                          if (n.link) navigate(n.link);
-                        }}
-                        className={cn(
-                          'p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-3',
-                          !n.read && 'bg-emerald-50/30'
-                        )}
-                      >
-                        <div
-                          className={cn(
-                            'w-2 h-2 rounded-full mt-1.5 shrink-0',
-                            n.type === 'emergency'
-                              ? 'bg-[#E5484D]'
-                              : n.type === 'warning'
-                              ? 'bg-amber-500'
-                              : 'bg-[#0E7C55]'
-                          )}
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
-                              {n.title}
-                            </p>
-                            <span className="text-[11px] text-slate-400 shrink-0">{n.time}</span>
-                          </div>
-                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
-                            {n.description}
-                          </p>
-                        </div>
+                    {notifications.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-500">
+                        No notifications yet. Alerts will appear here as sensors report activity.
                       </div>
-                    ))}
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          onClick={() => {
+                            markNotificationRead(n.id);
+                            setNotifOpen(false);
+                            if (n.link) navigate(n.link);
+                          }}
+                          className={cn(
+                            'p-3.5 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-3',
+                            !n.read && 'bg-emerald-50/30'
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              'w-2 h-2 rounded-full mt-1.5 shrink-0',
+                              n.type === 'emergency'
+                                ? 'bg-[#E5484D]'
+                                : n.type === 'warning'
+                                ? 'bg-amber-500'
+                                : 'bg-[#0E7C55]'
+                            )}
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {n.title}
+                              </p>
+                              <span className="text-[11px] text-slate-400 shrink-0">{n.time}</span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
+                              {n.description}
+                            </p>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                   <div className="p-2.5 border-t border-slate-100 bg-slate-50/60 text-center">
                     <button
@@ -474,17 +478,21 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
                 }}
                 className="flex items-center gap-2.5 pl-1 pr-2 py-1 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
               >
-                <img
-                  src={settings.profile.avatar}
-                  alt={settings.profile.fullName}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
-                />
+                {settings.profile.avatar ? (
+                  <img
+                    src={settings.profile.avatar}
+                    alt={displayName}
+                    className="w-9 h-9 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-9 h-9 rounded-full bg-[#06281E] text-emerald-300 font-bold text-xs flex items-center justify-center border border-emerald-500/30">
+                    {initials}
+                  </div>
+                )}
                 <div className="hidden md:block text-left">
-                  <p className="text-xs font-bold text-slate-900 leading-tight">
-                    {settings.profile.fullName}
-                  </p>
+                  <p className="text-xs font-bold text-slate-900 leading-tight">{displayName}</p>
                   <p className="text-[11px] text-slate-500 leading-tight">
-                    {settings.profile.roleTitle}
+                    {settings.profile.roleTitle || 'Household Owner'}
                   </p>
                 </div>
                 <ChevronDown className="w-4 h-4 text-slate-400 hidden sm:block" />
@@ -493,13 +501,17 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
               {profileOpen && (
                 <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl z-50 p-2">
                   <div className="px-3 py-2.5 border-b border-slate-100">
-                    <p className="text-xs font-bold text-slate-900">{settings.profile.fullName}</p>
-                    <p className="text-[11px] text-slate-500">{settings.profile.email}</p>
+                    <p className="text-xs font-bold text-slate-900">{displayName}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {settings.profile.email || 'No email configured'}
+                    </p>
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-[#0E7C55]">
-                        <Globe className="w-3 h-3" />
-                        {currentHousehold.name} ({currentHousehold.regionCode})
-                      </span>
+                      {currentHousehold && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-[#0E7C55]">
+                          <Globe className="w-3 h-3" />
+                          {currentHousehold.name} ({currentHousehold.regionCode})
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700">
                         <Database className="w-3 h-3" />
                         Role: {currentUserRole}
@@ -507,55 +519,33 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
                     </div>
                   </div>
 
-                  <div className="py-1 border-b border-slate-100">
-                    <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Switch Household (India / EU)
-                    </p>
-                    {households.map((hh) => (
-                      <button
-                        key={hh.id}
-                        onClick={() => {
-                          setCurrentHousehold(hh.id);
-                          setProfileOpen(false);
-                        }}
-                        className={cn(
-                          'w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer',
-                          hh.id === currentHouseholdId
-                            ? 'bg-emerald-50 text-[#0E7C55] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        )}
-                      >
-                        <span>{hh.name}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                          {hh.regionCode}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* RBAC Role Switcher (Cognito + Local Auth Adapter) */}
-                  <div className="py-1 border-b border-slate-100">
-                    <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Switch RBAC Session (5 Roles)
-                    </p>
-                    {DEMO_RBAC_ACCOUNTS.map((acc) => (
-                      <button
-                        key={acc.email}
-                        onClick={() => {
-                          switchDemoRoleAccount(acc.email);
-                          setProfileOpen(false);
-                        }}
-                        className={cn(
-                          'w-full text-left px-3 py-1.5 rounded-lg text-xs truncate cursor-pointer',
-                          activeEmail === acc.email
-                            ? 'bg-emerald-50 text-[#0E7C55] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        )}
-                      >
-                        {acc.label}
-                      </button>
-                    ))}
-                  </div>
+                  {households.length > 0 && (
+                    <div className="py-1 border-b border-slate-100">
+                      <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Switch Household
+                      </p>
+                      {households.map((hh) => (
+                        <button
+                          key={hh.id}
+                          onClick={() => {
+                            setCurrentHousehold(hh.id);
+                            setProfileOpen(false);
+                          }}
+                          className={cn(
+                            'w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center justify-between cursor-pointer',
+                            hh.id === currentHouseholdId
+                              ? 'bg-emerald-50 text-[#0E7C55] font-semibold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          )}
+                        >
+                          <span>{hh.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {hh.regionCode}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="pt-1 space-y-0.5">
                     <button
@@ -579,6 +569,7 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
                       onClick={() => {
                         setProfileOpen(false);
                         sessionStorage.removeItem('epo_authenticated');
+                        signOutReset();
                         if (onSignOut) onSignOut();
                         navigate('/login');
                       }}
@@ -615,7 +606,7 @@ export function AppLayout({ onSignOut }: { onSignOut?: () => void }) {
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Type 'Grandma', 'FALL-10293', 'EPO Sense #001', or 'Bathroom'..."
+              placeholder="Search residents, fall events, rooms, or radar sensors..."
               className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 focus:outline-none focus:border-[#0E7C55]"
             />
           </div>

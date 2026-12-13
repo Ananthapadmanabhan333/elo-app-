@@ -81,62 +81,24 @@ const ELDERLY_CARE_VIDEOS = [
   },
 ];
 
-const QUICK_DEMO_ROLES = [
-  {
-    email: 'anantha.p@epo-health.in',
-    role: 'Household Owner',
-    name: 'Anantha Padmanabhan',
-    region: '🇮🇳 Trivandrum, India',
-    badge: 'Full Access & Billing',
-  },
-  {
-    email: 'priya.menon@munich-care.eu',
-    role: 'Primary Caregiver',
-    name: 'Priya Menon',
-    region: '🇪🇺 Munich, Germany',
-    badge: 'Clinical & Emergency Ops',
-  },
-  {
-    email: 'kavitha.rn@trivandrumhomecare.in',
-    role: 'Secondary Caregiver',
-    name: 'Nurse Kavitha R.',
-    region: '🇮🇳 Kerala Home Care',
-    badge: 'Shift Responder',
-  },
-  {
-    email: 'dr.meera@kimshealth.org',
-    role: 'Family Viewer',
-    name: 'Dr. Meera Nair',
-    region: '🇮🇳 Read-Only Physician',
-    badge: 'Telemetry Viewer',
-  },
-  {
-    email: 'admin@epo-platform.io',
-    role: 'EPO Administrator',
-    name: 'Platform Security Admin',
-    region: '🌐 EU & India Multi-Tenant',
-    badge: 'System Governance',
-  },
-];
-
 export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
   const navigate = useNavigate();
   const {
-    switchDemoRoleAccount,
     initializeBackendSync,
-    setCurrentHousehold,
+    registerHouseholdAccount,
     addToast,
     residents,
+    updateSettings,
   } = useEpoStore();
 
-  const [authTab, setAuthTab] = useState<'signin' | 'register' | 'demo'>('signin');
+  const [authTab, setAuthTab] = useState<'signin' | 'register'>('signin');
   const [videoIdx, setVideoIdx] = useState(0);
   const [regionPreview, setRegionPreview] = useState<'IN' | 'EU'>('IN');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Sign In form state
-  const [loginEmail, setLoginEmail] = useState('anantha.p@epo-health.in');
-  const [loginPassword, setLoginPassword] = useState('EPO@Care2026!');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
   const [resetSent, setResetSent] = useState(false);
 
@@ -162,10 +124,17 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await initializeBackendSync(loginEmail.trim(), loginPassword);
+      const email = loginEmail.trim();
+      const ok = await initializeBackendSync(email, loginPassword);
+      if (!ok) {
+        updateSettings('profile', {
+          email,
+          fullName: email.split('@')[0] || 'Account Owner',
+        });
+      }
       addToast({
         title: 'Signed in to EPO Elderly Care',
-        description: `Welcome back, ${loginEmail.trim()}`,
+        description: `Welcome, ${email}`,
         variant: 'success',
       });
       completeEntryToApp();
@@ -186,31 +155,16 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
     }
     setIsSubmitting(true);
     try {
-      await initializeBackendSync('anantha.p@epo-health.in', 'EPO@Care2026!');
-      if (regRegion === 'EU') {
-        setCurrentHousehold('hh-munich');
-      } else {
-        setCurrentHousehold('hh-trivandrum');
-      }
+      await registerHouseholdAccount({
+        fullName: regName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+        householdName: regHousehold.trim() || 'My Household',
+        regionCode: regRegion,
+      });
       addToast({
         title: 'Household Workspace Created',
         description: `Welcome ${regName || 'Caregiver'}! ${regHousehold || 'Your household'} is now active.`,
-        variant: 'success',
-      });
-      completeEntryToApp();
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleQuickRoleLogin = async (email: string, roleLabel: string) => {
-    setIsSubmitting(true);
-    try {
-      const pwd = email === 'admin@epo-platform.io' ? 'EPO@Admin2026!' : 'EPO@Care2026!';
-      await switchDemoRoleAccount(email, pwd);
-      addToast({
-        title: `Signed in as ${roleLabel}`,
-        description: `Active account: ${email}`,
         variant: 'success',
       });
       completeEntryToApp();
@@ -496,8 +450,8 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                     </span>
                   </div>
 
-                  {/* Segmented Tab Switcher (Perfectly aligned on 320px+ screens) */}
-                  <div className="grid grid-cols-3 gap-1 bg-[#041B14] p-1 rounded-xl mt-3.5 sm:mt-4 border border-emerald-500/20">
+                  {/* Segmented Tab Switcher */}
+                  <div className="grid grid-cols-2 gap-1 bg-[#041B14] p-1 rounded-xl mt-3.5 sm:mt-4 border border-emerald-500/20">
                     <button
                       type="button"
                       onClick={() => setAuthTab('signin')}
@@ -520,17 +474,6 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                     >
                       New Household
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setAuthTab('demo')}
-                      className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all truncate cursor-pointer ${
-                        authTab === 'demo'
-                          ? 'bg-[#0E7C55] text-white shadow-xs'
-                          : 'text-emerald-200/75 hover:text-white'
-                      }`}
-                    >
-                      1-Click Roles
-                    </button>
                   </div>
                 </div>
 
@@ -549,7 +492,7 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                             required
                             value={loginEmail}
                             onChange={(e) => setLoginEmail(e.target.value)}
-                            placeholder="anantha.p@epo-health.in"
+                            placeholder="name@example.com"
                             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white text-slate-900 focus:outline-none focus:border-[#0E7C55]"
                           />
                         </div>
@@ -609,47 +552,15 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                         <ArrowRight className="w-4 h-4" />
                       </button>
 
-                      {/* Quick 2-Button Role Shortcut right inside Sign In tab */}
-                      <div className="pt-3 border-t border-slate-100 space-y-2">
-                        <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <span className="font-semibold">Instant Demo Access:</span>
-                          <button
-                            type="button"
-                            onClick={() => setAuthTab('demo')}
-                            className="font-bold text-[#0E7C55] hover:underline cursor-pointer"
-                          >
-                            All 5 RBAC roles →
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleQuickRoleLogin('anantha.p@epo-health.in', 'Household Owner')
-                            }
-                            className="p-2.5 rounded-xl border border-slate-200 hover:border-[#0E7C55] hover:bg-emerald-50/40 text-left transition-colors cursor-pointer"
-                          >
-                            <p className="text-xs font-bold text-slate-800">🇮🇳 Household Owner</p>
-                            <p className="text-[10px] text-slate-500 truncate">
-                              Trivandrum Residence
-                            </p>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleQuickRoleLogin(
-                                'priya.menon@munich-care.eu',
-                                'Primary Caregiver'
-                              )
-                            }
-                            className="p-2.5 rounded-xl border border-slate-200 hover:border-[#0E7C55] hover:bg-emerald-50/40 text-left transition-colors cursor-pointer"
-                          >
-                            <p className="text-xs font-bold text-slate-800">🇪🇺 Primary Caregiver</p>
-                            <p className="text-[10px] text-slate-500 truncate">
-                              Munich Senior Care
-                            </p>
-                          </button>
-                        </div>
+                      <div className="pt-3 border-t border-slate-100 text-center text-xs text-slate-500">
+                        New to EPO?{' '}
+                        <button
+                          type="button"
+                          onClick={() => setAuthTab('register')}
+                          className="font-bold text-[#0E7C55] hover:underline cursor-pointer"
+                        >
+                          Create a household account →
+                        </button>
                       </div>
                     </form>
                   )}
@@ -763,37 +674,6 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
                       </button>
                     </form>
                   )}
-
-                  {authTab === 'demo' && (
-                    <div className="space-y-2.5">
-                      <p className="text-xs text-slate-500 mb-2">
-                        Click any role below to sign in immediately with pre-configured permissions:
-                      </p>
-                      {QUICK_DEMO_ROLES.map((item) => (
-                        <button
-                          key={item.email}
-                          type="button"
-                          onClick={() => handleQuickRoleLogin(item.email, item.role)}
-                          className="w-full p-3 rounded-xl border border-slate-200 hover:border-[#0E7C55] hover:bg-emerald-50/40 transition-all flex items-center justify-between gap-2 text-left group cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-extrabold text-slate-900 group-hover:text-[#0E7C55]">
-                                {item.role}
-                              </span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-[#0E7C55]">
-                                {item.badge}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                              {item.name} • {item.region}
-                            </p>
-                          </div>
-                          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0E7C55] group-hover:translate-x-0.5 transition-transform shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -877,85 +757,87 @@ export function PreLoginPage({ onLoginSuccess }: PreLoginPageProps) {
           </div>
         </section>
 
-        {/* Section 3: Live Resident Telemetry Preview */}
-        <section
-          id="live-residents"
-          className="py-10 sm:py-12 px-3.5 sm:px-8 lg:px-12 bg-[#F4F6F8]/90 border-t border-slate-200/80"
-        >
-          <div className="max-w-7xl mx-auto space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-              <div>
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E7C55]">
-                  Live Household Snapshot
-                </span>
-                <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
-                  Active Residents &amp; Real-Time Room Status
-                </h2>
-              </div>
-              <a
-                href="#auth-portal"
-                onClick={() => setAuthTab('signin')}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 text-[#0E7C55] border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors w-full sm:w-auto"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                Sign In to Access Live Floor Plan
-              </a>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-              {residents.slice(0, 3).map((res) => (
-                <div
-                  key={res.id}
-                  className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs transition-all"
+        {/* Section 3: Live Resident Telemetry Preview (only shown when real residents exist) */}
+        {residents.length > 0 && (
+          <section
+            id="live-residents"
+            className="py-10 sm:py-12 px-3.5 sm:px-8 lg:px-12 bg-[#F4F6F8]/90 border-t border-slate-200/80"
+          >
+            <div className="max-w-7xl mx-auto space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                <div>
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#0E7C55]">
+                    Live Household Snapshot
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5">
+                    Active Residents &amp; Real-Time Room Status
+                  </h2>
+                </div>
+                <a
+                  href="#auth-portal"
+                  onClick={() => setAuthTab('signin')}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 text-[#0E7C55] border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors w-full sm:w-auto"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <img
-                        src={res.avatar}
-                        alt={res.name}
-                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-slate-200 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-slate-900 truncate">
-                          {res.fullName}
-                        </h3>
-                        <p className="text-xs text-slate-500 truncate">
-                          Age {res.age} • {res.room}
+                  <Lock className="w-3.5 h-3.5" />
+                  Sign In to Access Live Floor Plan
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+                {residents.slice(0, 3).map((res) => (
+                  <div
+                    key={res.id}
+                    className="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200 shadow-xs transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={res.avatar}
+                          alt={res.name}
+                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-slate-900 truncate">
+                            {res.fullName}
+                          </h3>
+                          <p className="text-xs text-slate-500 truncate">
+                            Age {res.age} • {res.room}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-[#0E7C55] border border-emerald-200 shrink-0">
+                        {res.posture}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 text-center">
+                      <div className="p-2 rounded-xl bg-slate-50">
+                        <p className="text-[10px] text-slate-400 font-semibold">Heart Rate</p>
+                        <p className="text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 mt-0.5">
+                          <HeartPulse className="w-3.5 h-3.5 text-[#0E7C55]" />
+                          {res.heartRate} bpm
+                        </p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-slate-50">
+                        <p className="text-[10px] text-slate-400 font-semibold">Respiration</p>
+                        <p className="text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 mt-0.5">
+                          <Activity className="w-3.5 h-3.5 text-[#0E7C55]" />
+                          {res.respirationRate} rpm
+                        </p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-slate-50">
+                        <p className="text-[10px] text-slate-400 font-semibold">Sleep</p>
+                        <p className="text-xs font-extrabold text-slate-900 mt-0.5">
+                          {res.sleepHours}h
                         </p>
                       </div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-[#0E7C55] border border-emerald-200 shrink-0">
-                      {res.posture}
-                    </span>
                   </div>
-
-                  <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-slate-100 text-center">
-                    <div className="p-2 rounded-xl bg-slate-50">
-                      <p className="text-[10px] text-slate-400 font-semibold">Heart Rate</p>
-                      <p className="text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 mt-0.5">
-                        <HeartPulse className="w-3.5 h-3.5 text-[#0E7C55]" />
-                        {res.heartRate} bpm
-                      </p>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-50">
-                      <p className="text-[10px] text-slate-400 font-semibold">Respiration</p>
-                      <p className="text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 mt-0.5">
-                        <Activity className="w-3.5 h-3.5 text-[#0E7C55]" />
-                        {res.respirationRate} rpm
-                      </p>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-50">
-                      <p className="text-[10px] text-slate-400 font-semibold">Sleep</p>
-                      <p className="text-xs font-extrabold text-slate-900 mt-0.5">
-                        {res.sleepHours}h
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         {/* Section 4: Dual-Region Care Subscriptions (India INR & EU EUR) */}
         <section

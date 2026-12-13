@@ -86,17 +86,42 @@ export function CaregiversPage() {
       </div>
 
       {/* Caregiver Cards Grid */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        {caregivers.map((cg) => (
-          <Card key={cg.id} className="p-5 space-y-5">
-            {/* Caregiver Profile Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <img
-                  src={cg.avatar}
-                  alt={cg.name}
-                  className="w-14 h-14 rounded-full object-cover border border-slate-200"
-                />
+      {caregivers.length === 0 ? (
+        <Card className="p-10 text-center space-y-3">
+          <h2 className="text-base font-bold text-slate-900">No caregivers added yet</h2>
+          <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+            Invite family members, nurses, or clinicians to receive fall alerts and manage household
+            care.
+          </p>
+          <div className="pt-1">
+            <Button variant="emerald" onClick={() => setInviteOpen(true)}>
+              <UserPlus className="w-4 h-4" /> Invite First Caregiver
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+          {caregivers.map((cg) => (
+            <Card key={cg.id} className="p-5 space-y-5">
+              {/* Caregiver Profile Header */}
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  {cg.avatar ? (
+                    <img
+                      src={cg.avatar}
+                      alt={cg.name}
+                      className="w-14 h-14 rounded-full object-cover border border-slate-200"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-[#0E7C55] font-extrabold text-sm flex items-center justify-center">
+                      {cg.name
+                        .split(' ')
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((p) => p[0]?.toUpperCase())
+                        .join('')}
+                    </div>
+                  )}
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-extrabold text-slate-900">{cg.name}</h2>
@@ -139,29 +164,33 @@ export function CaregiversPage() {
                 <Users className="w-3.5 h-3.5 text-[#0E7C55]" /> Assigned Residents
               </p>
               <div className="flex flex-wrap gap-2">
-                {residents.map((res) => {
-                  const assigned = cg.assignedResidentIds.includes(res.id);
-                  return (
-                    <button
-                      key={res.id}
-                      onClick={() => toggleCaregiverResidentAssignment(cg.id, res.id)}
-                      className={cn(
-                        'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer',
-                        assigned
-                          ? 'bg-emerald-50 border-emerald-300 text-[#0E7C55]'
-                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
-                      )}
-                    >
-                      <img
-                        src={res.avatar}
-                        alt={res.name}
-                        className="w-5 h-5 rounded-full object-cover"
-                      />
-                      <span>{res.name}</span>
-                      {assigned && <Check className="w-3.5 h-3.5" />}
-                    </button>
-                  );
-                })}
+                {residents.length === 0 ? (
+                  <span className="text-xs text-slate-400">No residents registered yet</span>
+                ) : (
+                  residents.map((res) => {
+                    const assigned = cg.assignedResidentIds.includes(res.id);
+                    return (
+                      <button
+                        key={res.id}
+                        onClick={() => toggleCaregiverResidentAssignment(cg.id, res.id)}
+                        className={cn(
+                          'inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer',
+                          assigned
+                            ? 'bg-emerald-50 border-emerald-300 text-[#0E7C55]'
+                            : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+                        )}
+                      >
+                        <img
+                          src={res.avatar}
+                          alt={res.name}
+                          className="w-5 h-5 rounded-full object-cover"
+                        />
+                        <span>{res.name}</span>
+                        {assigned && <Check className="w-3.5 h-3.5" />}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
 
@@ -239,7 +268,8 @@ export function CaregiversPage() {
             </div>
           </Card>
         ))}
-      </div>
+        </div>
+      )}
 
       {/* Invite Caregiver Modal */}
       <Modal
@@ -307,28 +337,32 @@ export function CaregiversPage() {
               Assign Residents
             </label>
             <div className="flex flex-wrap gap-2">
-              {residents.map((r) => {
-                const checked = selectedResidentIdsForInvite.includes(r.id);
-                return (
-                  <button
-                    type="button"
-                    key={r.id}
-                    onClick={() =>
-                      setSelectedResidentIdsForInvite((prev) =>
-                        prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
-                      )
-                    }
-                    className={cn(
-                      'px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer',
-                      checked
-                        ? 'bg-emerald-50 border-emerald-300 text-[#0E7C55]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600'
-                    )}
-                  >
-                    {r.name}
-                  </button>
-                );
-              })}
+              {residents.length === 0 ? (
+                <span className="text-xs text-slate-400">No residents added yet.</span>
+              ) : (
+                residents.map((r) => {
+                  const checked = selectedResidentIdsForInvite.includes(r.id);
+                  return (
+                    <button
+                      type="button"
+                      key={r.id}
+                      onClick={() =>
+                        setSelectedResidentIdsForInvite((prev) =>
+                          prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
+                        )
+                      }
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer',
+                        checked
+                          ? 'bg-emerald-50 border-emerald-300 text-[#0E7C55]'
+                          : 'bg-slate-50 border-slate-200 text-slate-600'
+                      )}
+                    >
+                      {r.name}
+                    </button>
+                  );
+                })
+              )}
             </div>
           </div>
 

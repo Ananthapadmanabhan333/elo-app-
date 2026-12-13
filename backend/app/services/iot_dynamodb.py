@@ -32,8 +32,6 @@ class IoTTelemetryDynamoService:
             except Exception:
                 self._dynamo_table = None
 
-        self._seed_initial_frames()
-
     def _seed_initial_frames(self) -> None:
         now_ms = int(time.time() * 1000)
         sample_devices = [

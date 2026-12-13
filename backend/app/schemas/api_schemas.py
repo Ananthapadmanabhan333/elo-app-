@@ -6,7 +6,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=255)
-    phone: str = Field(min_length=6, max_length=64)
+    phone: str = Field(default="", max_length=64)
     role: Literal[
         "household_owner",
         "primary_caregiver",
@@ -14,7 +14,8 @@ class RegisterRequest(BaseModel):
         "family_viewer",
         "epo_admin",
     ] = "household_owner"
-    household_name: str | None = "Home – Trivandrum"
+    household_name: str | None = "My EPO Household"
+    region_code: Literal["IN", "EU"] = "IN"
 
 
 class LoginRequest(BaseModel):

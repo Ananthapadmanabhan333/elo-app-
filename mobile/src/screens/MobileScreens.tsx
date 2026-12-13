@@ -56,15 +56,15 @@ export function EpoCaregiverMobileAppView() {
     toggleAccessibilitySetting,
   } = useMobileEpoStore();
 
-  const [loginEmail, setLoginEmail] = useState('anantha.p@epo-health.in');
-  const [loginPass, setLoginPass] = useState('EPO@Care2026!');
-  const [regName, setRegName] = useState('Dr. Meera Nair');
-  const [regEmail, setRegEmail] = useState('meera.nair@epo-health.in');
-  const [regPhone, setRegPhone] = useState('+91 98470 55100');
-  const [hhNameInput, setHhNameInput] = useState('Nair Residence');
-  const [hhCityInput, setHhCityInput] = useState('Kochi');
-  const [pairSerial, setPairSerial] = useState('EPO-IWRL6432-998210');
-  const [pairRoom, setPairRoom] = useState('Bedroom 2');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPass, setLoginPass] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [hhNameInput, setHhNameInput] = useState('');
+  const [hhCityInput, setHhCityInput] = useState('');
+  const [pairSerial, setPairSerial] = useState('');
+  const [pairRoom, setPairRoom] = useState('Bedroom 1');
   const [shiftNoteInput, setShiftNoteInput] = useState('');
 
   const selectedResident =
@@ -367,12 +367,20 @@ export function EpoCaregiverMobileAppView() {
         {activeScreen === '7_HomeDashboard' && (
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>7. Caregiver Home Dashboard</Text>
-            <Text style={styles.bodyText}>
-              Active Resident: {selectedResident.name} • Room: {selectedResident.room} • Posture: {selectedResident.posture}
-            </Text>
-            <Text style={styles.bodyText}>
-              Vitals: {selectedResident.heartRate} bpm Heart Rate • {selectedResident.respirationRate} rpm Respiration • Stationary: {selectedResident.inactivityMinutes}m
-            </Text>
+            {selectedResident ? (
+              <>
+                <Text style={styles.bodyText}>
+                  Active Resident: {selectedResident.name} • Room: {selectedResident.room} • Posture: {selectedResident.posture}
+                </Text>
+                <Text style={styles.bodyText}>
+                  Vitals: {selectedResident.heartRate} bpm Heart Rate • {selectedResident.respirationRate} rpm Respiration • Stationary: {selectedResident.inactivityMinutes}m
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.bodyText}>
+                No residents registered yet. Sign in or pair your household sensors to begin monitoring.
+              </Text>
+            )}
             <View style={styles.rowBtns}>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -414,7 +422,9 @@ export function EpoCaregiverMobileAppView() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>9. Live 60GHz Radar Room Monitoring</Text>
             <Text style={styles.bodyText}>
-              Streaming live WebSocket telemetry for {selectedResident.name} in {selectedResident.room}.
+              {selectedResident
+                ? `Streaming live WebSocket telemetry for ${selectedResident.name} in ${selectedResident.room}.`
+                : 'No active resident selected. Add residents and pair devices to view live telemetry.'}
             </Text>
             {devices.map((d) => (
               <View key={d.id} style={styles.itemRow}>
@@ -549,13 +559,13 @@ export function EpoCaregiverMobileAppView() {
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>13. Mobility &amp; Fall Analytics</Text>
             <Text style={styles.bodyText}>
-              • 7-Day Activity Rate: 92% (+6% vs prior week)
+              • Monitored Residents: {residents.length}
             </Text>
             <Text style={styles.bodyText}>
-              • Average Caregiver Response Time: 2.1 minutes
+              • Recorded Fall Events: {fallEvents.length}
             </Text>
             <Text style={styles.bodyText}>
-              • 60GHz Radar Fleet Uptime: 99.94%
+              • Paired Radar Sensors: {devices.length}
             </Text>
           </View>
         )}

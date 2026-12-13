@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import os
 import time
 import uuid
 from fastapi import FastAPI, Request, Response
@@ -15,11 +16,12 @@ from backend.app.services.seed import seed_database
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
+    if os.getenv("EPO_SEED_DEMO_DATA", "").lower() == "true":
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
     yield
 
 

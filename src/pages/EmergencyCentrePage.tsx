@@ -22,6 +22,7 @@ export function EmergencyCentrePage() {
   const {
     emergencyAlerts,
     households,
+    caregivers,
     currentHouseholdId,
     simulateLiveEmergency,
     confirmEmergencyAlert,
@@ -32,11 +33,20 @@ export function EmergencyCentrePage() {
   } = useEpoStore();
 
   const [resolveModalAlertId, setResolveModalAlertId] = useState<string | null>(null);
-  const [resolutionText, setResolutionText] = useState(
-    'Resident assisted, vitals checked (HR 72 bpm, normal breathing), no injury sustained.'
-  );
+  const [resolutionText, setResolutionText] = useState('');
 
   const currentHousehold = households.find((h) => h.id === currentHouseholdId) ?? households[0];
+  const emergencyNumber = currentHousehold?.emergencyNumber ?? '108 / 112 Emergency Dispatch';
+  const regionCode = currentHousehold?.regionCode ?? 'IN';
+  const householdName = currentHousehold?.name ?? 'Current Household';
+  const stage1Caregiver = caregivers[0]?.name ?? 'Primary Caregiver (Not configured)';
+  const stage2Caregivers =
+    caregivers.length > 1
+      ? caregivers
+          .slice(1, 3)
+          .map((c) => c.name)
+          .join(' & ')
+      : 'Secondary Caregivers (Not configured)';
   const activeAlerts = emergencyAlerts.filter((a) => a.status !== 'Resolved');
   const resolvedAlerts = emergencyAlerts.filter((a) => a.status === 'Resolved');
 
@@ -72,14 +82,14 @@ export function EmergencyCentrePage() {
             variant="outline"
             onClick={() =>
               addToast({
-                title: `Emergency Bridge Connected (${currentHousehold.emergencyNumber})`,
+                title: `Emergency Bridge Connected (${emergencyNumber})`,
                 description: 'Voice & telemetry link verified with local paramedic dispatch.',
                 variant: 'success',
               })
             }
           >
             <PhoneCall className="w-4 h-4 text-[#0E7C55]" />
-            Test {currentHousehold.regionCode === 'IN' ? '108 India' : '112 EU'} Dispatch Link
+            Test {regionCode === 'IN' ? '108 India' : '112 EU'} Dispatch Link
           </Button>
           <Button variant="coral" onClick={simulateLiveEmergency}>
             <Siren className="w-4 h-4" />
@@ -93,7 +103,7 @@ export function EmergencyCentrePage() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-              Active Escalation Protocol • {currentHousehold.name}
+              Active Escalation Protocol • {householdName}
             </p>
             <h2 className="text-lg font-extrabold mt-0.5">
               Automated 3-Stage Caregiver &amp; Paramedic Response Pipeline
@@ -104,19 +114,17 @@ export function EmergencyCentrePage() {
             <div className="p-3 rounded-xl bg-white/10 border border-white/15">
               <p className="text-[11px] font-bold text-emerald-300">STAGE 1 (0–45 sec)</p>
               <p className="text-xs font-bold mt-0.5">Primary Caregiver Push + SMS</p>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">Anantha Padmanabhan</p>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">{stage1Caregiver}</p>
             </div>
             <div className="p-3 rounded-xl bg-white/10 border border-white/15">
               <p className="text-[11px] font-bold text-amber-300">STAGE 2 (45–120 sec)</p>
               <p className="text-xs font-bold mt-0.5">Secondary Family &amp; Home Nurse</p>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">Priya Menon &amp; Nurse Kavitha</p>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">{stage2Caregivers}</p>
             </div>
             <div className="p-3 rounded-xl bg-white/10 border border-white/15">
               <p className="text-[11px] font-bold text-red-300">STAGE 3 (&gt;120 sec)</p>
               <p className="text-xs font-bold mt-0.5">Emergency Medical Services</p>
-              <p className="text-[11px] text-emerald-100/75 mt-0.5">
-                {currentHousehold.emergencyNumber}
-              </p>
+              <p className="text-[11px] text-emerald-100/75 mt-0.5">{emergencyNumber}</p>
             </div>
           </div>
         </div>
@@ -292,21 +300,29 @@ export function EmergencyCentrePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {resolvedAlerts.map((al) => (
-                <tr key={al.id} className="hover:bg-slate-50/70">
-                  <td className="py-3.5 px-4 font-bold text-slate-700">{al.id}</td>
-                  <td className="py-3.5 px-4 font-semibold text-slate-900">{al.title}</td>
-                  <td className="py-3.5 px-4 text-slate-600">
-                    {al.residentName} • {al.room}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs text-slate-500">
-                    {al.resolvedAt ?? al.detectedAt}
-                  </td>
-                  <td className="py-3.5 px-4 text-xs text-slate-600">
-                    {al.resolutionNotes ?? 'Verified safe by primary caregiver.'}
+              {resolvedAlerts.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
+                    No resolved emergency alerts yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                resolvedAlerts.map((al) => (
+                  <tr key={al.id} className="hover:bg-slate-50/70">
+                    <td className="py-3.5 px-4 font-bold text-slate-700">{al.id}</td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-900">{al.title}</td>
+                    <td className="py-3.5 px-4 text-slate-600">
+                      {al.residentName} • {al.room}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-slate-500">
+                      {al.resolvedAt ?? al.detectedAt}
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-slate-600">
+                      {al.resolutionNotes ?? 'Verified safe by caregiver.'}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

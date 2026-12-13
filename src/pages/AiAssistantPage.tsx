@@ -35,12 +35,12 @@ const QUICK_QUESTIONS = [
   },
   {
     label: 'Generate weekly report',
-    prompt: 'Generate weekly report for Grandma and Grandpa.',
+    prompt: 'Generate weekly report for all household residents.',
     icon: ClipboardList,
   },
   {
-    label: 'Explain FALL-10293 event',
-    prompt: 'Explain fall event FALL-10293 and suggested caregiver actions.',
+    label: 'Explain latest fall event',
+    prompt: 'Explain the latest fall event and suggested caregiver actions.',
     icon: AlertTriangle,
   },
   {
@@ -52,9 +52,15 @@ const QUICK_QUESTIONS = [
 
 export function AiAssistantPage() {
   const navigate = useNavigate();
-  const { chatMessages, sendAiPrompt, clearChatHistory, addToast } = useEpoStore();
+  const { chatMessages, fallEvents, devices, sendAiPrompt, clearChatHistory, addToast } =
+    useEpoStore();
   const [input, setInput] = useState('');
   const [listening, setListening] = useState(false);
+
+  const latestFall = fallEvents[0];
+  const deviceNeedingUpdate = devices.find(
+    (d) => d.firmwareVersion !== d.latestFirmwareVersion
+  );
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +73,7 @@ export function AiAssistantPage() {
     setListening(true);
     setTimeout(() => {
       setListening(false);
-      const voiceQuery = 'Explain fall event FALL-10293 and suggested caregiver actions.';
+      const voiceQuery = 'What happened today?';
       sendAiPrompt(voiceQuery);
       addToast({
         title: 'Voice Query Transcribed',
@@ -98,7 +104,21 @@ export function AiAssistantPage() {
           {/* Left: Chat Stream + Input (8 cols) */}
           <div className="lg:col-span-8 flex flex-col justify-between min-h-[500px]">
             <div className="space-y-5 max-h-[440px] overflow-y-auto pr-2">
-              {chatMessages.map((msg) => {
+              {chatMessages.length === 0 ? (
+                <div className="py-16 px-4 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-[#0E7C55] flex items-center justify-center mx-auto mb-3">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-900">
+                    EPO AI Assistant Ready
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                    Ask a question below or pick a quick question to inspect live resident telemetry,
+                    sensor health, or recorded fall events.
+                  </p>
+                </div>
+              ) : (
+                chatMessages.map((msg) => {
                 if (msg.sender === 'user') {
                   return (
                     <div key={msg.id} className="flex flex-col items-end">
@@ -187,7 +207,7 @@ export function AiAssistantPage() {
                     </div>
                   </div>
                 );
-              })}
+              }))}
             </div>
 
             {/* Bottom Prompt Input Bar */}
@@ -250,13 +270,27 @@ export function AiAssistantPage() {
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#0E7C55] flex items-center gap-1.5">
                 <HeartHandshake className="w-4 h-4" /> AI Recommended Care Actions
               </h3>
-              <p className="text-xs text-slate-700 leading-relaxed">
-                1. Inspect Bedroom 1 bedside rug after Grandma&apos;s 14:32 slip (FALL-10293).
-              </p>
-              <p className="text-xs text-slate-700 leading-relaxed">
-                2. Install Firmware v4.8.2 on EPO Sense #003 (Bathroom) for improved wet-tile
-                reflection filtering.
-              </p>
+              {!latestFall && !deviceNeedingUpdate ? (
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  No pending action items. Recommendations will appear here automatically as radar
+                  sensors report events or firmware updates become available.
+                </p>
+              ) : (
+                <>
+                  {latestFall && (
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      • Review {latestFall.id} in {latestFall.room} ({latestFall.residentName},{' '}
+                      {latestFall.status}).
+                    </p>
+                  )}
+                  {deviceNeedingUpdate && (
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      • Install Firmware {deviceNeedingUpdate.latestFirmwareVersion} on{' '}
+                      {deviceNeedingUpdate.name} ({deviceNeedingUpdate.room}).
+                    </p>
+                  )}
+                </>
+              )}
               <div className="pt-1">
                 <Button
                   variant="emerald"
@@ -264,7 +298,7 @@ export function AiAssistantPage() {
                   onClick={() => navigate('/devices')}
                   className="w-full"
                 >
-                  Apply Sensor Recommendations
+                  Open Sensor Diagnostics
                 </Button>
               </div>
             </div>

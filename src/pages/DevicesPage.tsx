@@ -92,9 +92,23 @@ export function DevicesPage() {
         </Button>
       </div>
 
-      {/* Device Inventory List (Matches Bottom-Center-Right Reference Image!) */}
+      {/* Device Inventory List */}
       <div className="space-y-4">
-        {devices.map((dev) => {
+        {devices.length === 0 ? (
+          <Card className="p-10 text-center space-y-3">
+            <h2 className="text-base font-bold text-slate-900">No radar devices paired yet</h2>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+              Pair an EPO Sense 60GHz mmWave radar sensor or LTE Care Hub to monitor rooms in real
+              time.
+            </p>
+            <div className="pt-1">
+              <Button variant="emerald" onClick={() => setAddModalOpen(true)}>
+                <Plus className="w-4 h-4" /> Pair First Device
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          devices.map((dev) => {
           const hasUpdate = dev.firmwareVersion !== dev.latestFirmwareVersion;
           return (
             <Card
@@ -176,7 +190,7 @@ export function DevicesPage() {
               </div>
             </Card>
           );
-        })}
+        }))}
       </div>
 
       {/* Device Diagnostics Drawer */}
@@ -387,6 +401,7 @@ export function DevicesPage() {
               {...register('assignedResidentId')}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
             >
+              <option value="">Unassigned</option>
               {residents.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}

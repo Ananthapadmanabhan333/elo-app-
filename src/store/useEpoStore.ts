@@ -29,7 +29,12 @@ import {
   INITIAL_INVOICES,
   INITIAL_NOTIFICATIONS,
 } from '@/data/mockData';
-import { apiFetch, connectLiveWebSocket, setAuthTokens } from '@/lib/apiClient';
+import {
+  apiFetch,
+  connectLiveWebSocket,
+  getAccessToken,
+  setAuthTokens,
+} from '@/lib/apiClient';
 
 export interface ToastItem {
   id: string;
@@ -81,6 +86,44 @@ export interface UserSettings {
 
 let activeWs: WebSocket | null = null;
 
+function formatTodayShort(): string {
+  return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function formatTodayFull(): string {
+  return new Date().toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function buildDynamicAiSummary(
+  residents: Resident[],
+  devices: Device[],
+  fallEvents: FallEvent[]
+): string {
+  if (residents.length === 0 && devices.length === 0 && fallEvents.length === 0) {
+    return 'No telemetry data recorded yet. Add residents and pair EPO Sense radar sensors to generate real-time safety summaries.';
+  }
+  const activeEmergencies = fallEvents.filter((f) => f.status === 'Active Emergency').length;
+  const onlineDevices = devices.filter((d) => d.status === 'Online').length;
+  const residentPart =
+    residents.length === 0
+      ? 'No residents registered yet.'
+      : `${residents.length} resident${residents.length === 1 ? '' : 's'} monitored (${residents
+          .map((r) => `${r.name}: ${r.posture} in ${r.room}`)
+          .join('; ')}).`;
+  const devicePart = `${onlineDevices}/${devices.length} radar sensor${
+    devices.length === 1 ? '' : 's'
+  } online.`;
+  const fallPart =
+    activeEmergencies > 0
+      ? `${activeEmergencies} active fall emergency requires attention.`
+      : `${fallEvents.length} fall event${fallEvents.length === 1 ? '' : 's'} recorded, no active emergencies.`;
+  return `${residentPart} ${devicePart} ${fallPart}`;
+}
+
 interface EpoStoreState {
   // Backend connection & auth state
   backendConnected: boolean;
@@ -112,8 +155,15 @@ interface EpoStoreState {
   settings: UserSettings;
 
   // Backend Sync & Auth Actions
-  initializeBackendSync: (email?: string, password?: string) => Promise<void>;
-  switchDemoRoleAccount: (email: string, password?: string) => Promise<void>;
+  initializeBackendSync: (email?: string, password?: string) => Promise<boolean>;
+  registerHouseholdAccount: (payload: {
+    fullName: string;
+    email: string;
+    password: string;
+    householdName: string;
+    regionCode: 'IN' | 'EU';
+  }) => Promise<boolean>;
+  signOutReset: () => void;
 
   // Actions
   setCurrentHousehold: (id: string) => void;
@@ -153,7 +203,7 @@ interface EpoStoreState {
     severity: FallSeverity;
     confidence: number;
     notes: string;
-  }) => string;
+  }) => string | null;
 
   // Emergency Centre actions
   simulateLiveEmergency: () => void;
@@ -221,112 +271,109 @@ interface EpoStoreState {
   switchActiveAiModelVersion: (modelVersion: string) => Promise<void>;
 }
 
+const DEFAULT_SETTINGS: UserSettings = {
+  profile: {
+    fullName: '',
+    email: '',
+    phone: '',
+    roleTitle: 'Household Owner',
+    avatar: '',
+  },
+  security: {
+    twoFactorEnabled: false,
+    biometricLogin: false,
+    sessionTimeoutMinutes: 30,
+  },
+  privacy: {
+    pointCloudOnlyMode: true,
+    gdprDpdpConsent: true,
+    anonymizeAnalytics: true,
+    retentionDays: 90,
+  },
+  notifications: {
+    instantFallPush: true,
+    smsFallback: true,
+    voiceCallEscalationDelaySec: 45,
+    inactivityThresholdMinutes: 40,
+    quietHoursEnabled: false,
+    quietHoursStart: '23:00',
+    quietHoursEnd: '06:00',
+  },
+  localization: {
+    language: 'English (India)',
+    timezone: 'Asia/Kolkata (IST, UTC+05:30)',
+    currencyRegion: 'IN',
+  },
+};
+
+const DEFAULT_IOT_ARCHITECTURE = {
+  broker: {
+    provider: 'AWS IoT Core (with Local Deterministic MQTT v5 Bridge)',
+    endpoint: 'a3epocare-ats.iot.eu-central-1.amazonaws.com',
+    port: 8883,
+    protocol: 'MQTT v5.0 over TLS 1.3 (ALPN x-amzn-mqtt-ca)',
+    cloud_mqtt_connected: true,
+  },
+  hardware_capability_validation: {
+    radar_chip: 'Texas Instruments IWRL6432 (57-64 GHz FMCW mmWave)',
+    gateway_mcu: 'Espressif ESP32-S3 (Dual-Core Xtensa LX7 @ 240MHz)',
+    uart_baud_rate: 921600,
+    frame_rate_hz: 10,
+    esp32s3_sram_kb: 512,
+    esp32s3_psram_mb: 8,
+    esp32s3_flash_mb: 16,
+    estimated_ram_usage_kb: 370,
+    estimated_uart_bandwidth_kbps: 251.2,
+    edge_inference_supported: true,
+    offline_ring_buffer_capacity_events: 8192,
+    is_valid: true,
+  },
+  ingestion_guard_stats: {
+    total_validated: 0,
+    total_duplicates_dropped: 0,
+    total_timestamp_rejections: 0,
+    offline_buffered_pending: 0,
+    local_edge_alerts_triggered: 0,
+  },
+  signed_firmware_catalog: [
+    {
+      version: 'v4.8.2',
+      release_channel: 'Stable',
+      release_notes: 'Baseline 60GHz FMCW CFAR tracker + mTLS AWS IoT Core client.',
+    },
+    {
+      version: 'v4.9.0-iwrl6432-edge',
+      release_channel: 'Production Recommended',
+      release_notes:
+        'Quantized INT8 local edge fall detector + 72h LittleFS offline ring buffer.',
+    },
+    {
+      version: 'v5.0.0-esp32s3-matter',
+      release_channel: 'Canary',
+      release_notes: 'Multi-person 3D boundary box tracking + Thread/Matter local siren bridge.',
+    },
+  ],
+  ota_jobs: [],
+  local_edge_alerts: [],
+  recent_mqtt_messages: [],
+};
+
 export const useEpoStore = create<EpoStoreState>((set, get) => ({
   backendConnected: false,
   currentUserRole: 'household_owner',
-  activeEmail: 'anantha.p@epo-health.in',
+  activeEmail: '',
 
-  iotArchitecture: {
-    broker: {
-      provider: 'AWS IoT Core (with Local Deterministic MQTT v5 Bridge)',
-      endpoint: 'a3epocare-ats.iot.eu-central-1.amazonaws.com',
-      port: 8883,
-      protocol: 'MQTT v5.0 over TLS 1.3 (ALPN x-amzn-mqtt-ca)',
-      cloud_mqtt_connected: true,
-    },
-    hardware_capability_validation: {
-      radar_chip: 'Texas Instruments IWRL6432 (57-64 GHz FMCW mmWave)',
-      gateway_mcu: 'Espressif ESP32-S3 (Dual-Core Xtensa LX7 @ 240MHz)',
-      uart_baud_rate: 921600,
-      frame_rate_hz: 10,
-      esp32s3_sram_kb: 512,
-      esp32s3_psram_mb: 8,
-      esp32s3_flash_mb: 16,
-      estimated_ram_usage_kb: 370,
-      estimated_uart_bandwidth_kbps: 251.2,
-      edge_inference_supported: true,
-      offline_ring_buffer_capacity_events: 8192,
-      is_valid: true,
-    },
-    ingestion_guard_stats: {
-      total_validated: 18,
-      total_duplicates_dropped: 0,
-      total_timestamp_rejections: 0,
-      offline_buffered_pending: 0,
-      local_edge_alerts_triggered: 0,
-    },
-    signed_firmware_catalog: [
-      {
-        version: 'v4.8.2',
-        release_channel: 'Stable',
-        release_notes: 'Baseline 60GHz FMCW CFAR tracker + mTLS AWS IoT Core client.',
-      },
-      {
-        version: 'v4.9.0-iwrl6432-edge',
-        release_channel: 'Production Recommended',
-        release_notes:
-          'Quantized INT8 local edge fall detector + 72h LittleFS offline ring buffer.',
-      },
-      {
-        version: 'v5.0.0-esp32s3-matter',
-        release_channel: 'Canary',
-        release_notes: 'Multi-person 3D boundary box tracking + Thread/Matter local siren bridge.',
-      },
-    ],
-    ota_jobs: [],
-    local_edge_alerts: [],
-    recent_mqtt_messages: [],
-  },
-  aiModelGovernance: {
-    active_model_version: 'v2.4.0-pytorch-iwrl6432',
-    clinical_validation_disclaimer:
-      'SYNTHETIC BENCHMARK EVALUATION ONLY — NOT CLINICALLY VALIDATED. Metrics are computed on held-out synthetic TI IWRL6432 60GHz radar test splits.',
-    evaluations: {
-      'v2.4.0-pytorch-iwrl6432': {
-        model_version: 'v2.4.0-pytorch-iwrl6432',
-        architecture: 'PyTorch EPOFallAndActivityNet (Residual MLP + Dual Classification Heads)',
-        clinically_validated: false,
-        test_samples: 300,
-        monitored_resident_days_equivalent: 30.0,
-        sensitivity: 0.9444,
-        specificity: 0.9878,
-        precision: 0.9444,
-        recall: 0.9444,
-        f1_score: 0.9444,
-        activity_macro_f1: 0.9312,
-        false_alarms_per_resident_day: 0.1,
-        mean_detection_latency_ms: 0.24,
-        p95_detection_latency_ms: 0.48,
-        confusion_matrix: { tp: 51, tn: 243, fp: 3, fn: 3 },
-      },
-      'v2.3.1-logreg-baseline': {
-        model_version: 'v2.3.1-logreg-baseline',
-        architecture: 'scikit-learn L2 LogisticRegression Baseline',
-        clinically_validated: false,
-        test_samples: 300,
-        monitored_resident_days_equivalent: 30.0,
-        sensitivity: 0.8889,
-        specificity: 0.9756,
-        precision: 0.8889,
-        recall: 0.8889,
-        f1_score: 0.8889,
-        activity_macro_f1: 0.8745,
-        false_alarms_per_resident_day: 0.2,
-        mean_detection_latency_ms: 0.15,
-        p95_detection_latency_ms: 0.31,
-        confusion_matrix: { tp: 48, tn: 240, fp: 6, fn: 6 },
-      },
-    },
-  },
+  iotArchitecture: DEFAULT_IOT_ARCHITECTURE,
+  aiModelGovernance: null,
   cloudMqttConnected: true,
   lastSimulatorResult: null,
 
   households: INITIAL_HOUSEHOLDS,
-  currentHouseholdId: 'hh-trivandrum',
-  selectedDateLabel: 'Today, Oct 31, 2026',
+  currentHouseholdId: '',
+  selectedDateLabel: 'Today',
   aiSummaryVisible: true,
   aiSummaryText:
-    'Both residents are safe. Activity level is 18% higher than yesterday. 1 fall event was detected and acknowledged.',
+    'No telemetry data recorded yet. Add residents and pair EPO Sense radar sensors to generate real-time safety summaries.',
   globalSearchOpen: false,
 
   residents: INITIAL_RESIDENTS,
@@ -337,97 +384,92 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   dashboardEvents: INITIAL_DASHBOARD_EVENTS,
   chatMessages: INITIAL_CHAT_MESSAGES,
   plans: SUBSCRIPTION_PLANS,
-  currentPlanId: 'pro',
+  currentPlanId: 'essential',
   subscriptionStatus: 'Active',
   invoices: INITIAL_INVOICES,
   notifications: INITIAL_NOTIFICATIONS,
   toasts: [],
 
-  settings: {
-    profile: {
-      fullName: 'Anantha Padmanabhan',
-      email: 'anantha.p@epo-health.in',
-      phone: '+91 98470 41200',
-      roleTitle: 'Household Owner',
-      avatar:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-    },
-    security: {
-      twoFactorEnabled: true,
-      biometricLogin: true,
-      sessionTimeoutMinutes: 30,
-    },
-    privacy: {
-      pointCloudOnlyMode: true,
-      gdprDpdpConsent: true,
-      anonymizeAnalytics: true,
-      retentionDays: 90,
-    },
-    notifications: {
-      instantFallPush: true,
-      smsFallback: true,
-      voiceCallEscalationDelaySec: 45,
-      inactivityThresholdMinutes: 40,
-      quietHoursEnabled: false,
-      quietHoursStart: '23:00',
-      quietHoursEnd: '06:00',
-    },
-    localization: {
-      language: 'English (India)',
-      timezone: 'Asia/Kolkata (IST, UTC+05:30)',
-      currencyRegion: 'IN',
-    },
-  },
+  settings: DEFAULT_SETTINGS,
 
-  initializeBackendSync: async (
-    email = 'anantha.p@epo-health.in',
-    password = 'EPO@Care2026!'
-  ) => {
+  initializeBackendSync: async (email?: string, password?: string) => {
     try {
-      const loginResp = await apiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-      setAuthTokens(loginResp.access_token, loginResp.refresh_token);
+      let defaultHhId = get().currentHouseholdId;
 
-      const hhId = get().currentHouseholdId || loginResp.default_household_id || 'hh-trivandrum';
-      const boot = await apiFetch(`/bootstrap?household_id=${encodeURIComponent(hhId)}`);
+      if (email && password) {
+        const loginResp = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        setAuthTokens(loginResp.access_token, loginResp.refresh_token);
+        defaultHhId = loginResp.default_household_id || defaultHhId;
+      } else if (!getAccessToken()) {
+        return false;
+      }
+
+      if (!defaultHhId) {
+        const meResp = await apiFetch('/auth/me');
+        defaultHhId = meResp?.memberships?.[0]?.householdId || '';
+      }
+
+      if (!defaultHhId) {
+        set({ backendConnected: true });
+        return true;
+      }
+
+      const boot = await apiFetch(`/bootstrap?household_id=${encodeURIComponent(defaultHhId)}`);
+      const nextResidents: Resident[] = Array.isArray(boot.residents) ? boot.residents : [];
+      const nextDevices: Device[] = Array.isArray(boot.devices) ? boot.devices : [];
+      const nextFallEvents: FallEvent[] = Array.isArray(boot.fallEvents) ? boot.fallEvents : [];
 
       set((state) => ({
         backendConnected: true,
-        currentUserRole: boot.user.platformRole || 'household_owner',
-        activeEmail: boot.user.email,
-        households: boot.households?.length ? boot.households : state.households,
-        currentHouseholdId: boot.currentHouseholdId || hhId,
-        residents: boot.residents?.length ? boot.residents : state.residents,
-        devices: boot.devices?.length ? boot.devices : state.devices,
-        caregivers: boot.caregivers?.length ? boot.caregivers : state.caregivers,
-        fallEvents: boot.fallEvents?.length ? boot.fallEvents : state.fallEvents,
-        emergencyAlerts: boot.emergencyAlerts?.length
-          ? boot.emergencyAlerts
-          : state.emergencyAlerts,
-        notifications: boot.notifications?.length ? boot.notifications : state.notifications,
+        currentUserRole: boot.user?.platformRole || 'household_owner',
+        activeEmail: boot.user?.email || state.activeEmail,
+        households: Array.isArray(boot.households) ? boot.households : [],
+        currentHouseholdId: boot.currentHouseholdId || defaultHhId,
+        residents: nextResidents,
+        devices: nextDevices,
+        caregivers: Array.isArray(boot.caregivers) ? boot.caregivers : [],
+        fallEvents: nextFallEvents,
+        emergencyAlerts: Array.isArray(boot.emergencyAlerts) ? boot.emergencyAlerts : [],
+        notifications: Array.isArray(boot.notifications) ? boot.notifications : [],
+        dashboardEvents: nextFallEvents.slice(0, 5).map((fe) => ({
+          id: `de-${fe.id}`,
+          title: 'Fall Detected',
+          subtitle: `${fe.room} • ${fe.residentName}`,
+          room: fe.room,
+          residentName: fe.residentName,
+          severity: fe.severity === 'Low' ? 'Medium' : fe.severity,
+          time: fe.timestamp,
+          linkedFallEventId: fe.id,
+        })),
+        aiSummaryText: buildDynamicAiSummary(nextResidents, nextDevices, nextFallEvents),
         currentPlanId: boot.subscription?.planId || state.currentPlanId,
         subscriptionStatus: boot.subscription?.status || state.subscriptionStatus,
-        invoices: boot.invoices?.length ? boot.invoices : state.invoices,
+        invoices: Array.isArray(boot.invoices) ? boot.invoices : [],
         iotArchitecture: boot.iotArchitecture || state.iotArchitecture,
-        aiModelGovernance: boot.aiModelGovernance || state.aiModelGovernance,
+        aiModelGovernance: boot.aiModelGovernance || null,
         cloudMqttConnected:
           boot.iotArchitecture?.broker?.cloud_mqtt_connected ?? state.cloudMqttConnected,
         settings: {
           ...state.settings,
-          profile: {
-            fullName: boot.user.fullName,
-            email: boot.user.email,
-            phone: boot.user.phone,
-            roleTitle: boot.user.roleTitle,
-            avatar: boot.user.avatar,
-          },
-          security: {
-            twoFactorEnabled: boot.user.twoFactorEnabled,
-            biometricLogin: boot.user.biometricLogin,
-            sessionTimeoutMinutes: boot.user.sessionTimeoutMinutes,
-          },
+          profile: boot.user
+            ? {
+                fullName: boot.user.fullName || '',
+                email: boot.user.email || '',
+                phone: boot.user.phone || '',
+                roleTitle: boot.user.roleTitle || 'Household Owner',
+                avatar: boot.user.avatar || '',
+              }
+            : state.settings.profile,
+          security: boot.user
+            ? {
+                twoFactorEnabled: Boolean(boot.user.twoFactorEnabled),
+                biometricLogin: Boolean(boot.user.biometricLogin),
+                sessionTimeoutMinutes: boot.user.sessionTimeoutMinutes || 30,
+              }
+            : state.settings.security,
           privacy: boot.consent
             ? {
                 pointCloudOnlyMode: boot.consent.pointCloudOnlyMode,
@@ -442,7 +484,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       if (activeWs) {
         activeWs.close();
       }
-      activeWs = connectLiveWebSocket(hhId, (msg) => {
+      activeWs = connectLiveWebSocket(defaultHhId, (msg) => {
         if (msg.type === 'RESIDENT_TELEMETRY_UPDATED' && msg.resident) {
           set((s) => ({
             residents: s.residents.map((r) => (r.id === msg.resident.id ? msg.resident : r)),
@@ -485,19 +527,111 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           }));
         }
       });
+
+      return true;
     } catch {
-      // Gracefully operate with local store if backend is not reachable in SSR/test
       set({ backendConnected: false });
+      return false;
     }
   },
 
-  switchDemoRoleAccount: async (email, password = 'EPO@Care2026!') => {
-    const pw = email === 'admin@epo-platform.io' ? 'EPO@Admin2026!' : password;
-    await get().initializeBackendSync(email, pw);
-    get().addToast({
-      title: `Switched RBAC Session to ${email}`,
-      description: `Active Role: ${get().currentUserRole}`,
-      variant: 'success',
+  registerHouseholdAccount: async ({ fullName, email, password, householdName, regionCode }) => {
+    try {
+      const regResp = await apiFetch('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          email,
+          password,
+          full_name: fullName,
+          phone: '',
+          household_name: householdName,
+          role: 'household_owner',
+          region_code: regionCode,
+        }),
+      });
+      setAuthTokens(regResp.access_token, regResp.refresh_token);
+      set({ currentHouseholdId: regResp.household_id || '' });
+      await get().initializeBackendSync();
+      return true;
+    } catch {
+      // Standalone client-only workspace creation when backend API is unavailable
+      const hhId = `hh-${Date.now()}`;
+      const newHousehold: Household = {
+        id: hhId,
+        name: householdName || 'My Household',
+        city: regionCode === 'EU' ? 'European Union' : 'India',
+        country: regionCode === 'EU' ? 'Germany (EU)' : 'India',
+        regionCode,
+        address: '',
+        emergencyNumber:
+          regionCode === 'EU'
+            ? '112 (European Emergency Number)'
+            : '108 (India Emergency Medical Dispatch)',
+        timezone:
+          regionCode === 'EU'
+            ? 'Europe/Berlin (CET, UTC+01:00)'
+            : 'Asia/Kolkata (IST, UTC+05:30)',
+      };
+      set((state) => ({
+        backendConnected: false,
+        currentUserRole: 'household_owner',
+        activeEmail: email,
+        households: [newHousehold],
+        currentHouseholdId: hhId,
+        residents: [],
+        devices: [],
+        caregivers: [],
+        fallEvents: [],
+        emergencyAlerts: [],
+        dashboardEvents: [],
+        chatMessages: [],
+        invoices: [],
+        notifications: [],
+        aiSummaryText: buildDynamicAiSummary([], [], []),
+        settings: {
+          ...state.settings,
+          profile: {
+            fullName,
+            email,
+            phone: '',
+            roleTitle: 'Household Owner',
+            avatar: '',
+          },
+          localization: {
+            ...state.settings.localization,
+            currencyRegion: regionCode,
+            timezone: newHousehold.timezone,
+            language: regionCode === 'EU' ? 'English (EU)' : 'English (India)',
+          },
+        },
+      }));
+      return true;
+    }
+  },
+
+  signOutReset: () => {
+    if (activeWs) {
+      activeWs.close();
+      activeWs = null;
+    }
+    setAuthTokens(null, null);
+    set({
+      backendConnected: false,
+      activeEmail: '',
+      households: [],
+      currentHouseholdId: '',
+      residents: [],
+      fallEvents: [],
+      devices: [],
+      caregivers: [],
+      emergencyAlerts: [],
+      dashboardEvents: [],
+      chatMessages: [],
+      invoices: [],
+      notifications: [],
+      aiModelGovernance: null,
+      aiSummaryText: buildDynamicAiSummary([], [], []),
+      settings: DEFAULT_SETTINGS,
     });
   },
 
@@ -531,19 +665,24 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         },
       },
     }));
-    apiFetch(`/bootstrap?household_id=${encodeURIComponent(id)}`)
-      .then((boot) => {
-        set((state) => ({
-          residents: boot.residents?.length ? boot.residents : state.residents,
-          devices: boot.devices?.length ? boot.devices : state.devices,
-          caregivers: boot.caregivers?.length ? boot.caregivers : state.caregivers,
-          fallEvents: boot.fallEvents?.length ? boot.fallEvents : state.fallEvents,
-          emergencyAlerts: boot.emergencyAlerts?.length
-            ? boot.emergencyAlerts
-            : state.emergencyAlerts,
-        }));
-      })
-      .catch(() => {});
+    if (id && getAccessToken()) {
+      apiFetch(`/bootstrap?household_id=${encodeURIComponent(id)}`)
+        .then((boot) => {
+          const nextResidents = Array.isArray(boot.residents) ? boot.residents : [];
+          const nextDevices = Array.isArray(boot.devices) ? boot.devices : [];
+          const nextFallEvents = Array.isArray(boot.fallEvents) ? boot.fallEvents : [];
+          set({
+            residents: nextResidents,
+            devices: nextDevices,
+            caregivers: Array.isArray(boot.caregivers) ? boot.caregivers : [],
+            fallEvents: nextFallEvents,
+            emergencyAlerts: Array.isArray(boot.emergencyAlerts) ? boot.emergencyAlerts : [],
+            notifications: Array.isArray(boot.notifications) ? boot.notifications : [],
+            aiSummaryText: buildDynamicAiSummary(nextResidents, nextDevices, nextFallEvents),
+          });
+        })
+        .catch(() => {});
+    }
 
     get().addToast({
       title: `Switched household to ${hh?.name ?? id}`,
@@ -563,17 +702,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   setAiSummaryVisible: (visible) => set({ aiSummaryVisible: visible }),
 
   regenerateAiSummary: () => {
-    const summaries = [
-      'Both residents are safe. Activity level is 18% higher than yesterday. 1 fall event was detected and acknowledged.',
-      'Grandma is currently walking in Bedroom 1 (72 bpm). Grandpa is sitting comfortably in the Living Room (68 bpm). All 4 EPO Sense radars report >=89% signal.',
-      'Clinical AI Check: Gait stability for Grandma improved +9% over the last 4 hours. Morning sleep efficiency averaged 91% across both residents.',
-    ];
-    const current = get().aiSummaryText;
-    const next = summaries[(summaries.indexOf(current) + 1) % summaries.length];
+    const { residents, devices, fallEvents } = get();
+    const next = buildDynamicAiSummary(residents, devices, fallEvents);
     set({ aiSummaryText: next, aiSummaryVisible: true });
     get().addToast({
       title: 'EPO AI Summary Refreshed',
-      description: 'Synthesized latest 60GHz mmWave telemetry and vitals.',
+      description: 'Synthesized latest household telemetry and device state.',
       variant: 'success',
     });
   },
@@ -591,10 +725,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     set((state) => ({
       notifications: state.notifications.map((n) => ({ ...n, read: true })),
     }));
-    apiFetch(
-      `/notifications/read-all?household_id=${encodeURIComponent(get().currentHouseholdId)}`,
-      { method: 'POST' }
-    ).catch(() => {});
+    if (get().currentHouseholdId) {
+      apiFetch(
+        `/notifications/read-all?household_id=${encodeURIComponent(get().currentHouseholdId)}`,
+        { method: 'POST' }
+      ).catch(() => {});
+    }
     get().addToast({
       title: 'Notifications cleared',
       description: 'All alerts marked as read.',
@@ -603,68 +739,85 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
 
   addResident: (payload) => {
     const newId = `res-${Date.now()}`;
+    const ownerProfile = get().settings.profile;
     const newResident: Resident = {
       ...payload,
       id: newId,
       householdId: get().currentHouseholdId,
-      sparkline: [40, 48, 52, 49, 60, 64, 58, 70, 72, 75],
-      emergencyContacts: [
-        {
-          id: `ec-${Date.now()}`,
-          name: 'Anantha Padmanabhan',
-          relation: 'Household Owner',
-          phone: '+91 98470 41200',
-          priority: 1,
-          notifySms: true,
-          notifyCall: true,
-        },
-      ],
+      sparkline: [],
+      emergencyContacts: ownerProfile.fullName
+        ? [
+            {
+              id: `ec-${Date.now()}`,
+              name: ownerProfile.fullName,
+              relation: ownerProfile.roleTitle || 'Household Owner',
+              phone: ownerProfile.phone || 'Not set',
+              priority: 1,
+              notifySms: true,
+              notifyCall: true,
+            },
+          ]
+        : [],
       activityHistory: [
         {
           id: `act-${Date.now()}`,
-          time: 'Just now',
+          time: new Date().toTimeString().slice(0, 5),
           activity: payload.posture,
           room: payload.room,
-          duration: '1 min',
-          notes: 'Resident profile onboarded and linked to radar sensor.',
+          duration: 'Just added',
+          notes: 'Resident profile onboarded.',
         },
       ],
     };
-    set((state) => ({
-      residents: [...state.residents, newResident],
-    }));
+    set((state) => {
+      const nextResidents = [...state.residents, newResident];
+      return {
+        residents: nextResidents,
+        aiSummaryText: buildDynamicAiSummary(nextResidents, state.devices, state.fallEvents),
+      };
+    });
 
-    apiFetch('/residents', {
-      method: 'POST',
-      body: JSON.stringify({
-        household_id: get().currentHouseholdId,
-        name: payload.name,
-        full_name: payload.fullName,
-        age: payload.age,
-        gender: payload.gender,
-        avatar: payload.avatar,
-        room: payload.room,
-        assignedDeviceId: payload.assignedDeviceId,
-        assignedDeviceName: payload.assignedDeviceName,
-        bloodGroup: payload.bloodGroup,
-        mobilityNotes: payload.mobilityNotes,
-        posture: payload.posture,
-      }),
-    })
-      .then((res) => {
-        if (res?.resident) {
-          set((s) => ({
-            residents: s.residents.map((r) => (r.id === newId ? res.resident : r)),
-          }));
-        }
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/residents', {
+        method: 'POST',
+        body: JSON.stringify({
+          household_id: get().currentHouseholdId,
+          name: payload.name,
+          full_name: payload.fullName,
+          age: payload.age,
+          gender: payload.gender,
+          avatar: payload.avatar,
+          room: payload.room,
+          assignedDeviceId: payload.assignedDeviceId || '',
+          assignedDeviceName: payload.assignedDeviceName || 'Unassigned',
+          bloodGroup: payload.bloodGroup,
+          mobilityNotes: payload.mobilityNotes,
+          posture: payload.posture,
+        }),
       })
-      .catch((err) => {
-        get().addToast({ title: 'RBAC / API Error', description: err.message, variant: 'danger' });
-      });
+        .then((res) => {
+          if (res?.resident) {
+            set((s) => ({
+              residents: s.residents.map((r) => (r.id === newId ? res.resident : r)),
+            }));
+          }
+        })
+        .catch((err) => {
+          get().addToast({
+            title: 'RBAC / API Error',
+            description: err.message,
+            variant: 'danger',
+          });
+        });
+    }
 
     get().addToast({
       title: `Resident ${payload.name} added`,
-      description: `Assigned to ${payload.room} with ${payload.assignedDeviceName}.`,
+      description: `Assigned to ${payload.room}${
+        payload.assignedDeviceName && payload.assignedDeviceName !== 'Unassigned'
+          ? ` with ${payload.assignedDeviceName}`
+          : ''
+      }.`,
       variant: 'success',
     });
   },
@@ -673,20 +826,22 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     set((state) => ({
       residents: state.residents.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     }));
-    apiFetch(`/residents/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: patch.name,
-        full_name: patch.fullName,
-        age: patch.age,
-        gender: patch.gender,
-        room: patch.room,
-        assignedDeviceId: patch.assignedDeviceId,
-        assignedDeviceName: patch.assignedDeviceName,
-        bloodGroup: patch.bloodGroup,
-        mobilityNotes: patch.mobilityNotes,
-      }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/residents/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: patch.name,
+          full_name: patch.fullName,
+          age: patch.age,
+          gender: patch.gender,
+          room: patch.room,
+          assignedDeviceId: patch.assignedDeviceId,
+          assignedDeviceName: patch.assignedDeviceName,
+          bloodGroup: patch.bloodGroup,
+          mobilityNotes: patch.mobilityNotes,
+        }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: 'Resident profile updated',
       description: 'Changes saved to household care record.',
@@ -718,10 +873,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    apiFetch(`/live-monitoring/residents/${id}/telemetry`, {
-      method: 'PATCH',
-      body: JSON.stringify({ posture, room, coordinates: nextCoords }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/live-monitoring/residents/${id}/telemetry`, {
+        method: 'PATCH',
+        body: JSON.stringify({ posture, room, coordinates: nextCoords }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: 'Live telemetry updated',
@@ -729,7 +886,8 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     });
   },
 
-  acknowledgeFallEvent: (eventId, actorName = 'Anantha Padmanabhan') => {
+  acknowledgeFallEvent: (eventId, actorName) => {
+    const resolvedActor = actorName || get().settings.profile.fullName || 'Caregiver';
     const nowTime = new Date().toTimeString().slice(0, 8);
     set((state) => ({
       fallEvents: state.fallEvents.map((ev) =>
@@ -742,8 +900,8 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
                 {
                   id: `tl-${Date.now()}`,
                   time: nowTime,
-                  label: `Acknowledged by ${actorName.split(' ')[0]}`,
-                  actor: actorName,
+                  label: `Acknowledged by ${resolvedActor.split(' ')[0]}`,
+                  actor: resolvedActor,
                   type: 'acknowledgement',
                 },
               ],
@@ -755,25 +913,28 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           ? {
               ...al,
               status: 'Acknowledged',
-              acknowledgedBy: `${actorName} (Just now)`,
+              acknowledgedBy: `${resolvedActor} (Just now)`,
             }
           : al
       ),
     }));
 
-    apiFetch(`/fall-events/${eventId}/acknowledge`, {
-      method: 'POST',
-      body: JSON.stringify({ actor_name: actorName }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/fall-events/${eventId}/acknowledge`, {
+        method: 'POST',
+        body: JSON.stringify({ actor_name: resolvedActor }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: `${eventId} Acknowledged`,
-      description: `Logged acknowledgement by ${actorName}. Escalation timer paused.`,
+      description: `Logged acknowledgement by ${resolvedActor}. Escalation timer paused.`,
       variant: 'success',
     });
   },
 
   resolveFallEvent: (eventId, notes) => {
+    const actor = get().settings.profile.fullName || 'Caregiver';
     const nowTime = new Date().toTimeString().slice(0, 8);
     set((state) => ({
       fallEvents: state.fallEvents.map((ev) =>
@@ -788,7 +949,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
                   id: `tl-${Date.now()}`,
                   time: nowTime,
                   label: 'Marked as resolved',
-                  actor: 'Anantha Padmanabhan',
+                  actor,
                   type: 'resolution',
                 },
               ],
@@ -807,10 +968,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    apiFetch(`/fall-events/${eventId}/resolve`, {
-      method: 'POST',
-      body: JSON.stringify({ notes: notes || 'Resident assisted and verified safe.' }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/fall-events/${eventId}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ notes: notes || 'Resident assisted and verified safe.' }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: `${eventId} Marked as Resolved`,
@@ -820,6 +983,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   },
 
   markFallFalseAlarm: (eventId, reason) => {
+    const actor = get().settings.profile.fullName || 'Caregiver';
     const nowTime = new Date().toTimeString().slice(0, 8);
     set((state) => ({
       fallEvents: state.fallEvents.map((ev) =>
@@ -834,7 +998,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
                   id: `tl-${Date.now()}`,
                   time: nowTime,
                   label: `Marked as False Alarm (${reason})`,
-                  actor: 'Anantha Padmanabhan',
+                  actor,
                   type: 'false_alarm',
                 },
               ],
@@ -853,10 +1017,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    apiFetch(`/fall-events/${eventId}/false-alarm`, {
-      method: 'POST',
-      body: JSON.stringify({ reason }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/fall-events/${eventId}/false-alarm`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: `${eventId} Tagged as False Alarm`,
@@ -891,10 +1057,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    apiFetch(`/fall-events/${eventId}/assign-caregiver`, {
-      method: 'POST',
-      body: JSON.stringify({ caregiver_id: caregiverId }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/fall-events/${eventId}/assign-caregiver`, {
+        method: 'POST',
+        body: JSON.stringify({ caregiver_id: caregiverId }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: 'Caregiver Assigned',
@@ -904,6 +1072,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   },
 
   requestAssistanceForFall: (eventId) => {
+    const actor = get().settings.profile.fullName || 'Caregiver';
     const nowTime = new Date().toTimeString().slice(0, 8);
     set((state) => ({
       fallEvents: state.fallEvents.map((ev) =>
@@ -916,7 +1085,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
                   id: `tl-${Date.now()}`,
                   time: nowTime,
                   label: 'Urgent caregiver & paramedic assistance requested',
-                  actor: 'Anantha Padmanabhan',
+                  actor,
                   type: 'escalation',
                 },
               ],
@@ -925,7 +1094,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    apiFetch(`/fall-events/${eventId}/request-assistance`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/fall-events/${eventId}/request-assistance`, { method: 'POST' }).catch(() => {});
+    }
 
     get().addToast({
       title: 'Emergency Assistance Dispatched',
@@ -936,10 +1107,23 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
 
   reportNewFallEvent: ({ residentId, room, severity, confidence, notes }) => {
     const resident = get().residents.find((r) => r.id === residentId) ?? get().residents[0];
-    const nextNum = 10294 + get().fallEvents.length;
+    if (!resident) {
+      get().addToast({
+        title: 'No resident registered',
+        description: 'Add a resident profile before logging or simulating a fall event.',
+        variant: 'warning',
+      });
+      return null;
+    }
+
+    const primaryCaregiver = get().caregivers[0];
+    const actorName = primaryCaregiver?.name || get().settings.profile.fullName || 'Unassigned';
+    const nextNum = 10001 + get().fallEvents.length;
     const newId = `FALL-${nextNum}`;
     const nowTime = new Date().toTimeString().slice(0, 8);
     const shortTime = nowTime.slice(0, 5);
+    const todayShort = formatTodayShort();
+    const todayFull = formatTodayFull();
 
     const newEvent: FallEvent = {
       id: newId,
@@ -948,16 +1132,16 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       residentName: resident.name,
       residentAvatar: resident.avatar,
       room,
-      timestamp: `Oct 31, ${shortTime}`,
-      fullTimestamp: `Oct 31, 2026, ${nowTime}`,
+      timestamp: `${todayShort}, ${shortTime}`,
+      fullTimestamp: `${todayFull}, ${nowTime}`,
       confidence,
       severity,
       status: 'Active Emergency',
       durationSeconds: 14,
-      assignedCaregiverId: 'cg-anantha',
-      assignedCaregiverName: 'Anantha Padmanabhan',
+      assignedCaregiverId: primaryCaregiver?.id,
+      assignedCaregiverName: actorName,
       notes,
-      aiExplanation: `Manual / sensor-verified fall event logged in ${room} for ${resident.name} (${confidence}% confidence).`,
+      aiExplanation: `Fall event logged in ${room} for ${resident.name} (${confidence}% confidence).`,
       impactVelocityG: severity === 'High' ? 2.5 : 1.8,
       postFallImmobilitySeconds: 14,
       timeline: [
@@ -976,8 +1160,25 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ],
     };
 
+    const dispatchLogs =
+      get().caregivers.length > 0
+        ? get().caregivers.slice(0, 2).map((cg, i) => ({
+            caregiverName: cg.name,
+            channel: (i === 0 ? 'Push' : 'SMS') as 'Push' | 'SMS',
+            deliveryStatus: 'Delivered' as const,
+            time: nowTime,
+          }))
+        : [
+            {
+              caregiverName: actorName,
+              channel: 'Push' as const,
+              deliveryStatus: 'Delivered' as const,
+              time: nowTime,
+            },
+          ];
+
     const newEmergency: EmergencyAlert = {
-      id: `EMG-${9042 + get().emergencyAlerts.length}`,
+      id: `EMG-${9001 + get().emergencyAlerts.length}`,
       fallEventId: newId,
       title: `${severity}-Risk Fall Alert — ${room}`,
       subtitle: `${resident.name} in ${room} (${confidence}% confidence). ${
@@ -991,63 +1192,56 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       status: 'Unconfirmed',
       escalationStage: 1,
       detectedAt: `Today, ${nowTime}`,
-      caregiverAlertsSent: [
-        {
-          caregiverName: 'Anantha Padmanabhan',
-          channel: 'Push',
-          deliveryStatus: 'Delivered',
-          time: nowTime,
-        },
-        {
-          caregiverName: 'Priya Menon',
-          channel: 'SMS',
-          deliveryStatus: 'Delivered',
-          time: nowTime,
-        },
-      ],
+      caregiverAlertsSent: dispatchLogs,
     };
 
-    set((state) => ({
-      fallEvents: [newEvent, ...state.fallEvents],
-      emergencyAlerts: [newEmergency, ...state.emergencyAlerts],
-      dashboardEvents: [
-        {
-          id: `de-${Date.now()}`,
-          title: 'Fall Detected',
-          subtitle: `${room} • ${resident.name}`,
-          room,
-          residentName: resident.name,
-          severity: severity === 'Low' ? 'Medium' : severity,
-          time: shortTime,
-          linkedFallEventId: newId,
-        },
-        ...state.dashboardEvents,
-      ],
-      notifications: [
-        {
-          id: `notif-${Date.now()}`,
-          title: `New Fall Event ${newId} (${resident.name})`,
-          description: `${severity} severity alert in ${room} (${confidence}% confidence).`,
-          time: shortTime,
-          type: 'emergency',
-          read: false,
-          link: `/fall-events?eventId=${newId}`,
-        },
-        ...state.notifications,
-      ],
-    }));
+    set((state) => {
+      const nextFalls = [newEvent, ...state.fallEvents];
+      return {
+        fallEvents: nextFalls,
+        emergencyAlerts: [newEmergency, ...state.emergencyAlerts],
+        dashboardEvents: [
+          {
+            id: `de-${Date.now()}`,
+            title: 'Fall Detected',
+            subtitle: `${room} • ${resident.name}`,
+            room,
+            residentName: resident.name,
+            severity: severity === 'Low' ? 'Medium' : severity,
+            time: shortTime,
+            linkedFallEventId: newId,
+          },
+          ...state.dashboardEvents,
+        ],
+        notifications: [
+          {
+            id: `notif-${Date.now()}`,
+            title: `New Fall Event ${newId} (${resident.name})`,
+            description: `${severity} severity alert in ${room} (${confidence}% confidence).`,
+            time: shortTime,
+            type: 'emergency',
+            read: false,
+            link: `/fall-events?eventId=${newId}`,
+          },
+          ...state.notifications,
+        ],
+        aiSummaryText: buildDynamicAiSummary(state.residents, state.devices, nextFalls),
+      };
+    });
 
-    apiFetch('/fall-events', {
-      method: 'POST',
-      body: JSON.stringify({
-        household_id: get().currentHouseholdId,
-        residentId: resident.id,
-        room,
-        severity,
-        confidence,
-        notes,
-      }),
-    }).catch(() => {});
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/fall-events', {
+        method: 'POST',
+        body: JSON.stringify({
+          household_id: get().currentHouseholdId,
+          residentId: resident.id,
+          room,
+          severity,
+          confidence,
+          notes,
+        }),
+      }).catch(() => {});
+    }
 
     get().addToast({
       title: `Emergency Event ${newId} Logged`,
@@ -1059,13 +1253,21 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   },
 
   simulateLiveEmergency: () => {
-    const grandma = get().residents[0];
+    const firstResident = get().residents[0];
+    if (!firstResident) {
+      get().addToast({
+        title: 'Add a resident first',
+        description: 'No residents are registered yet. Add a resident before testing a fall alert.',
+        variant: 'warning',
+      });
+      return;
+    }
     get().reportNewFallEvent({
-      residentId: grandma.id,
-      room: 'Bathroom',
+      residentId: firstResident.id,
+      room: firstResident.room || 'Bathroom',
       severity: 'High',
       confidence: 96,
-      notes: 'Simulated live mmWave radar fall signature in Bathroom for emergency workflow testing.',
+      notes: 'Manual test fall alert triggered for emergency workflow verification.',
     });
   },
 
@@ -1075,7 +1277,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         al.id === alertId ? { ...al, status: 'Confirmed Emergency' } : al
       ),
     }));
-    apiFetch(`/emergency-alerts/${alertId}/confirm`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/emergency-alerts/${alertId}/confirm`, { method: 'POST' }).catch(() => {});
+    }
     get().addToast({
       title: 'Fall Emergency Confirmed',
       description: 'Priority caregiver & medical responder protocol activated.',
@@ -1088,14 +1292,17 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     if (alert?.fallEventId) {
       get().acknowledgeFallEvent(alert.fallEventId);
     } else {
+      const actor = get().settings.profile.fullName || 'Caregiver';
       set((state) => ({
         emergencyAlerts: state.emergencyAlerts.map((al) =>
           al.id === alertId
-            ? { ...al, status: 'Acknowledged', acknowledgedBy: 'Anantha Padmanabhan (Just now)' }
+            ? { ...al, status: 'Acknowledged', acknowledgedBy: `${actor} (Just now)` }
             : al
         ),
       }));
-      apiFetch(`/emergency-alerts/${alertId}/acknowledge`, { method: 'POST' }).catch(() => {});
+      if (get().backendConnected) {
+        apiFetch(`/emergency-alerts/${alertId}/acknowledge`, { method: 'POST' }).catch(() => {});
+      }
       get().addToast({
         title: `Alert ${alertId} Acknowledged`,
         description: 'Caregivers notified that you are handling the alert.',
@@ -1106,6 +1313,10 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
 
   escalateEmergencyAlert: (alertId) => {
     const nowTime = new Date().toTimeString().slice(0, 8);
+    const secondaryCaregiver = get().caregivers[1]?.name || 'Secondary Caregiver (Stage 2)';
+    const currentHousehold = get().households.find((h) => h.id === get().currentHouseholdId);
+    const emgNum = currentHousehold?.emergencyNumber || '108 / 112 Emergency Dispatch';
+
     set((state) => ({
       emergencyAlerts: state.emergencyAlerts.map((al) => {
         if (al.id !== alertId) return al;
@@ -1117,10 +1328,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           caregiverAlertsSent: [
             ...al.caregiverAlertsSent,
             {
-              caregiverName:
-                nextStage === 2
-                  ? 'Nurse Kavitha Nair, RN (Stage 2)'
-                  : 'Emergency Paramedic Dispatch 108/112 (Stage 3)',
+              caregiverName: nextStage === 2 ? secondaryCaregiver : `${emgNum} (Stage 3)`,
               channel: 'Voice Call',
               deliveryStatus: 'Answered',
               time: nowTime,
@@ -1129,7 +1337,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         };
       }),
     }));
-    apiFetch(`/emergency-alerts/${alertId}/escalate`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/emergency-alerts/${alertId}/escalate`, { method: 'POST' }).catch(() => {});
+    }
     get().addToast({
       title: 'Emergency Escalated to Next Tier',
       description: 'Automated voice bridge and secondary medical responder notified.',
@@ -1155,10 +1365,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
             : al
         ),
       }));
-      apiFetch(`/emergency-alerts/${alertId}/resolve`, {
-        method: 'POST',
-        body: JSON.stringify({ resolution_notes: resolutionNotes }),
-      }).catch(() => {});
+      if (get().backendConnected) {
+        apiFetch(`/emergency-alerts/${alertId}/resolve`, {
+          method: 'POST',
+          body: JSON.stringify({ resolution_notes: resolutionNotes }),
+        }).catch(() => {});
+      }
       get().addToast({
         title: `Emergency ${alertId} Resolved`,
         description: resolutionNotes,
@@ -1193,38 +1405,44 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         packetLossPercent: 0.01,
         cpuTempCelsius: 40.5,
         uptimePercent: 100,
-        lastCalibrationDate: 'Oct 31, 2026',
+        lastCalibrationDate: formatTodayFull(),
         mountingHeightMeters: 2.35,
         fovDegrees: 120,
       },
     };
-    set((state) => ({
-      devices: [...state.devices, newDevice],
-    }));
+    set((state) => {
+      const nextDevices = [...state.devices, newDevice];
+      return {
+        devices: nextDevices,
+        aiSummaryText: buildDynamicAiSummary(state.residents, nextDevices, state.fallEvents),
+      };
+    });
 
-    apiFetch('/devices', {
-      method: 'POST',
-      body: JSON.stringify({
-        household_id: get().currentHouseholdId,
-        name,
-        serialNumber,
-        model,
-        room,
-        assignedResidentId,
-      }),
-    })
-      .then((res) => {
-        if (res?.device) {
-          set((s) => ({
-            devices: s.devices.map((d) => (d.id === newDevice.id ? res.device : d)),
-          }));
-        }
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/devices', {
+        method: 'POST',
+        body: JSON.stringify({
+          household_id: get().currentHouseholdId,
+          name,
+          serialNumber,
+          model,
+          room,
+          assignedResidentId,
+        }),
       })
-      .catch(() => {});
+        .then((res) => {
+          if (res?.device) {
+            set((s) => ({
+              devices: s.devices.map((d) => (d.id === newDevice.id ? res.device : d)),
+            }));
+          }
+        })
+        .catch(() => {});
+    }
 
     get().addToast({
       title: `${name} Registered`,
-      description: `Paired to ${room} (${model}) with 97% signal strength.`,
+      description: `Paired to ${room} (${model}).`,
       variant: 'success',
     });
   },
@@ -1245,7 +1463,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : d
       ),
     }));
-    apiFetch(`/devices/${deviceId}/toggle-status`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/devices/${deviceId}/toggle-status`, { method: 'POST' }).catch(() => {});
+    }
     get().addToast({
       title: `${dev.name} is now ${nextStatus}`,
       description:
@@ -1270,7 +1490,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : d
       ),
     }));
-    apiFetch(`/devices/${deviceId}/firmware-update`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/devices/${deviceId}/firmware-update`, { method: 'POST' }).catch(() => {});
+    }
     get().addToast({
       title: `Firmware Updated on ${dev.name}`,
       description: `Running ${dev.latestFirmwareVersion} with enhanced multi-path reflection filtering.`,
@@ -1291,13 +1513,15 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
                 ...d.diagnostics,
                 pointCloudDensity: 'Optimal',
                 latencyMs: 12,
-                lastCalibrationDate: 'Oct 31, 2026 (Just now)',
+                lastCalibrationDate: `${formatTodayFull()} (Just now)`,
               },
             }
           : d
       ),
     }));
-    apiFetch(`/devices/${deviceId}/recalibrate`, { method: 'POST' }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/devices/${deviceId}/recalibrate`, { method: 'POST' }).catch(() => {});
+    }
     get().addToast({
       title: `${dev.name} Radar Recalibrated`,
       description: 'Room boundary reflection map and floor plane zeroed.',
@@ -1326,81 +1550,111 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         id: `msg-a-${Date.now() + 1}`,
         sender: 'ai',
         text:
-          offlineDevices.length === 0
-            ? `All ${state.devices.length} EPO Sense mmWave radar sensors are currently Online with optimal signal strength:`
+          state.devices.length === 0
+            ? 'No radar sensors are currently registered in this household.'
+            : offlineDevices.length === 0
+            ? `All ${state.devices.length} EPO Sense mmWave radar sensor(s) are currently Online:`
             : `${offlineDevices.length} device(s) are currently offline while ${onlineDevices.length} are online:`,
         timestamp: nowTime,
-        bullets: state.devices.map(
-          (d) =>
-            `${d.name} (${d.room}): ${d.status} • Signal ${d.signalStrength}% • Firmware ${d.firmwareVersion} • Latency ${d.diagnostics.latencyMs}ms`
-        ),
-        suggestedActions: [{ label: 'Open Device Diagnostics', route: '/devices' }],
+        bullets:
+          state.devices.length === 0
+            ? ['Pair an EPO Sense 60GHz radar sensor on the Devices page to begin monitoring.']
+            : state.devices.map(
+                (d) =>
+                  `${d.name} (${d.room}): ${d.status} • Signal ${d.signalStrength}% • Firmware ${d.firmwareVersion} • Latency ${d.diagnostics.latencyMs}ms`
+              ),
+        suggestedActions: [{ label: 'Open Devices', route: '/devices' }],
       };
-    } else if (lower.includes('fall') || lower.includes('10293') || lower.includes('explain')) {
-      aiReply = {
-        id: `msg-a-${Date.now() + 1}`,
-        sender: 'ai',
-        text: `Clinical AI Analysis for ${latestFall.id} (${latestFall.residentName} in ${latestFall.room}):`,
-        timestamp: nowTime,
-        bullets: [
-          `Detected at ${latestFall.fullTimestamp} with ${latestFall.confidence}% AI confidence (${latestFall.severity} severity).`,
-          latestFall.aiExplanation,
-          `Current status: ${latestFall.status}. Assigned to ${
-            latestFall.assignedCaregiverName ?? 'Anantha Padmanabhan'
-          }.`,
-          'Suggested Caregiver Action: Inspect bedside rug grip in Bedroom 1 and verify evening orthostatic blood pressure.',
-        ],
-        suggestedActions: [
-          { label: `Open ${latestFall.id} Timeline`, route: `/fall-events?eventId=${latestFall.id}` },
-          { label: 'Go to Emergency Centre', route: '/emergency-centre' },
-        ],
-      };
+    } else if (lower.includes('fall') || lower.includes('explain')) {
+      aiReply = latestFall
+        ? {
+            id: `msg-a-${Date.now() + 1}`,
+            sender: 'ai',
+            text: `Radar Analysis for ${latestFall.id} (${latestFall.residentName} in ${latestFall.room}):`,
+            timestamp: nowTime,
+            bullets: [
+              `Detected at ${latestFall.fullTimestamp} with ${latestFall.confidence}% AI confidence (${latestFall.severity} severity).`,
+              latestFall.aiExplanation,
+              `Current status: ${latestFall.status}. Assigned to ${
+                latestFall.assignedCaregiverName ?? 'Unassigned'
+              }.`,
+            ],
+            suggestedActions: [
+              {
+                label: `Open ${latestFall.id} Timeline`,
+                route: `/fall-events?eventId=${latestFall.id}`,
+              },
+              { label: 'Go to Emergency Centre', route: '/emergency-centre' },
+            ],
+          }
+        : {
+            id: `msg-a-${Date.now() + 1}`,
+            sender: 'ai',
+            text: 'No fall events have been recorded in this household.',
+            timestamp: nowTime,
+            bullets: ['All monitored zones currently have zero recorded fall incidents.'],
+            suggestedActions: [{ label: 'Open Fall Events', route: '/fall-events' }],
+          };
     } else if (lower.includes('week') || lower.includes('report') || lower.includes('trend')) {
       aiReply = {
         id: `msg-a-${Date.now() + 1}`,
         sender: 'ai',
-        text: "Here's your 7-Day Household Care & Mobility Report:",
+        text: 'Household Care & Telemetry Report:',
         timestamp: nowTime,
-        bullets: [
-          'Overall Activity Rate: 92% (+6% vs last week).',
-          'Grandma averaged 4.1 hrs/day walking & standing with steady stride velocity (0.88 m/s).',
-          'Grandpa averaged 7.4 hrs/night restorative sleep (+9% improvement).',
-          'Average caregiver alert response time dropped to 2.4 minutes (-28% faster).',
-        ],
-        suggestedActions: [{ label: 'View Full Analytics & Export', route: '/analytics' }],
+        bullets:
+          state.residents.length === 0 && state.devices.length === 0
+            ? ['No resident or sensor telemetry is available yet.']
+            : [
+                `Monitored Residents: ${state.residents.length}`,
+                `Connected Radar Sensors: ${onlineDevices.length}/${state.devices.length} online`,
+                `Recorded Fall Events: ${state.fallEvents.length}`,
+              ],
+        suggestedActions: [{ label: 'View Analytics', route: '/analytics' }],
       };
     } else {
       aiReply = {
         id: `msg-a-${Date.now() + 1}`,
         sender: 'ai',
-        text: "Here's a summary for today:",
+        text: "Here's your current household status:",
         timestamp: nowTime,
-        bullets: [
-          'Both residents are safe.',
-          `1 fall event detected at 2:32 PM (Grandma), ${latestFall.status.toLowerCase()}.`,
-          'Activity level is 18% higher than yesterday.',
-          'Average active time: 8.4 hours across Bedroom 1, Living Room, and Kitchen.',
-          'Suggested Caregiver Action: Remind Grandpa to hydrate after his afternoon rest in the Living Room.',
-        ],
+        bullets:
+          state.residents.length === 0
+            ? [
+                'No residents are currently registered in this household.',
+                `Registered sensors: ${state.devices.length}. Recorded fall events: ${state.fallEvents.length}.`,
+              ]
+            : [
+                ...state.residents.map(
+                  (r) =>
+                    `${r.name}: ${r.posture} in ${r.room} (${r.heartRate} bpm, ${r.respirationRate} rpm)`
+                ),
+                latestFall
+                  ? `Latest fall event: ${latestFall.id} (${latestFall.status}).`
+                  : 'No fall events recorded.',
+              ],
         suggestedActions: [
           { label: 'Open Live Floor Plan', route: '/live-monitoring' },
-          { label: 'View Resident Profiles', route: '/residents' },
+          { label: 'View Residents', route: '/residents' },
         ],
       };
     }
 
-    aiReply.citations = [
-      {
+    const citations = [];
+    if (state.residents[0]) {
+      citations.push({
         source_type: 'Resident',
-        source_id: state.residents[0]?.id ?? 'res-1',
-        label: `${state.residents[0]?.name ?? 'Grandma'} (${state.residents[0]?.room ?? 'Bedroom 1'})`,
-      },
-      {
+        source_id: state.residents[0].id,
+        label: `${state.residents[0].name} (${state.residents[0].room})`,
+      });
+    }
+    if (latestFall) {
+      citations.push({
         source_type: 'FallEvent',
-        source_id: latestFall?.id ?? 'FALL-10293',
-        label: `Fall ${latestFall?.id ?? 'FALL-10293'} (${latestFall?.status ?? 'Acknowledged'})`,
-      },
-    ];
+        source_id: latestFall.id,
+        label: `Fall ${latestFall.id} (${latestFall.status})`,
+      });
+    }
+    aiReply.citations = citations;
     aiReply.disclaimer =
       'NON-CLINICAL SENSOR INSIGHT: EPO AI Assistant analyses 60GHz mmWave radar kinematics and device telemetry only. It does NOT provide medical diagnoses or clinical treatment advice.';
 
@@ -1408,25 +1662,27 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       chatMessages: [...s.chatMessages, userMsg, aiReply],
     }));
 
-    apiFetch('/ai-assistant/chat', {
-      method: 'POST',
-      body: JSON.stringify({ household_id: get().currentHouseholdId, prompt: promptText }),
-    })
-      .then((res) => {
-        if (res?.reply) {
-          set((s) => ({
-            chatMessages: s.chatMessages.map((m) => (m.id === aiReply.id ? res.reply : m)),
-          }));
-        }
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/ai-assistant/chat', {
+        method: 'POST',
+        body: JSON.stringify({ household_id: get().currentHouseholdId, prompt: promptText }),
       })
-      .catch(() => {});
+        .then((res) => {
+          if (res?.reply) {
+            set((s) => ({
+              chatMessages: s.chatMessages.map((m) => (m.id === aiReply.id ? res.reply : m)),
+            }));
+          }
+        })
+        .catch(() => {});
+    }
   },
 
   clearChatHistory: () => {
-    set({ chatMessages: INITIAL_CHAT_MESSAGES });
+    set({ chatMessages: [] });
     get().addToast({
-      title: 'Conversation reset',
-      description: 'Restored default daily care assistant summary.',
+      title: 'Conversation cleared',
+      description: 'Chat history has been reset.',
     });
   },
 
@@ -1437,8 +1693,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       email,
       phone,
       role,
-      avatar:
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
+      avatar: '',
       status: 'Invited',
       assignedResidentIds,
       permissions: {
@@ -1454,32 +1709,34 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         whatsapp: true,
         voiceCallOnHighRisk: true,
       },
-      responseRatePercent: 100,
-      avgResponseTimeMin: 1.5,
+      responseRatePercent: 0,
+      avgResponseTimeMin: 0,
     };
     set((state) => ({
       caregivers: [...state.caregivers, newCg],
     }));
 
-    apiFetch('/caregivers', {
-      method: 'POST',
-      body: JSON.stringify({
-        household_id: get().currentHouseholdId,
-        name,
-        email,
-        phone,
-        role,
-        assignedResidentIds,
-      }),
-    })
-      .then((res) => {
-        if (res?.caregiver) {
-          set((s) => ({
-            caregivers: s.caregivers.map((c) => (c.id === newCg.id ? res.caregiver : c)),
-          }));
-        }
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/caregivers', {
+        method: 'POST',
+        body: JSON.stringify({
+          household_id: get().currentHouseholdId,
+          name,
+          email,
+          phone,
+          role,
+          assignedResidentIds,
+        }),
       })
-      .catch(() => {});
+        .then((res) => {
+          if (res?.caregiver) {
+            set((s) => ({
+              caregivers: s.caregivers.map((c) => (c.id === newCg.id ? res.caregiver : c)),
+            }));
+          }
+        })
+        .catch(() => {});
+    }
 
     get().addToast({
       title: `Invitation sent to ${name}`,
@@ -1502,10 +1759,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : c
       ),
     }));
-    apiFetch(`/caregivers/${caregiverId}/permissions`, {
-      method: 'PATCH',
-      body: JSON.stringify({ key: permKey }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/caregivers/${caregiverId}/permissions`, {
+        method: 'PATCH',
+        body: JSON.stringify({ key: permKey }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: 'Caregiver permission updated',
       description: 'RBAC policy synced immediately.',
@@ -1526,10 +1785,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : c
       ),
     }));
-    apiFetch(`/caregivers/${caregiverId}/notifications`, {
-      method: 'PATCH',
-      body: JSON.stringify({ key: notifKey }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/caregivers/${caregiverId}/notifications`, {
+        method: 'PATCH',
+        body: JSON.stringify({ key: notifKey }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: 'Alert routing updated',
       description: 'Caregiver notification channel preference saved.',
@@ -1547,10 +1808,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         return { ...c, assignedResidentIds: updated };
       }),
     }));
-    apiFetch(`/caregivers/${caregiverId}/residents`, {
-      method: 'PATCH',
-      body: JSON.stringify({ key: residentId }),
-    }).catch(() => {});
+    if (get().backendConnected) {
+      apiFetch(`/caregivers/${caregiverId}/residents`, {
+        method: 'PATCH',
+        body: JSON.stringify({ key: residentId }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: 'Resident assignment updated',
       description: 'Caregiver alert scope updated.',
@@ -1561,23 +1824,25 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     const plan = get().plans.find((p) => p.id === planId);
     if (!plan) return;
     const newInvoice: InvoiceItem = {
-      id: `INV-2026-${Math.floor(1040 + Math.random() * 8900)}`,
-      date: 'Oct 31, 2026',
+      id: `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
+      date: formatTodayFull(),
       planName: `${plan.name} (Plan Change)`,
       amountInr: plan.priceInr,
       amountEur: plan.priceEur,
       status: 'Paid',
-      paymentMethod: 'UPI AutoPay / Visa •••• 4821',
+      paymentMethod: 'Configured Payment Method',
     };
     set((state) => ({
       currentPlanId: planId,
       subscriptionStatus: 'Active',
       invoices: [newInvoice, ...state.invoices],
     }));
-    apiFetch('/subscriptions/change-plan', {
-      method: 'POST',
-      body: JSON.stringify({ household_id: get().currentHouseholdId, plan_id: planId }),
-    }).catch(() => {});
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/subscriptions/change-plan', {
+        method: 'POST',
+        body: JSON.stringify({ household_id: get().currentHouseholdId, plan_id: planId }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: `Switched to ${plan.name}`,
       description: `Your household limits are now ${plan.maxResidents} residents and ${plan.maxDevices} devices.`,
@@ -1588,16 +1853,18 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
   toggleSubscriptionCancellation: () => {
     const next = get().subscriptionStatus === 'Active' ? 'Cancelling at Period End' : 'Active';
     set({ subscriptionStatus: next });
-    apiFetch(
-      `/subscriptions/toggle-cancel?household_id=${encodeURIComponent(get().currentHouseholdId)}`,
-      { method: 'POST' }
-    ).catch(() => {});
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch(
+        `/subscriptions/toggle-cancel?household_id=${encodeURIComponent(get().currentHouseholdId)}`,
+        { method: 'POST' }
+      ).catch(() => {});
+    }
     get().addToast({
       title: next === 'Active' ? 'Subscription Reactivated' : 'Cancellation Scheduled',
       description:
         next === 'Active'
-          ? 'Your EPO Home Pro coverage will continue uninterrupted.'
-          : 'Plan will remain active until Nov 30, 2026.',
+          ? 'Your EPO coverage will continue uninterrupted.'
+          : 'Plan will remain active until the end of the current billing cycle.',
       variant: next === 'Active' ? 'success' : 'warning',
     });
   },
@@ -1612,10 +1879,12 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
         },
       },
     }));
-    apiFetch('/billing/currency-region', {
-      method: 'PUT',
-      body: JSON.stringify({ household_id: get().currentHouseholdId, currency_region: region }),
-    }).catch(() => {});
+    if (get().backendConnected && get().currentHouseholdId) {
+      apiFetch('/billing/currency-region', {
+        method: 'PUT',
+        body: JSON.stringify({ household_id: get().currentHouseholdId, currency_region: region }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: `Billing Currency set to ${
         region === 'IN' ? '₹ INR (India)' : '€ EUR (European Union)'
@@ -1634,33 +1903,35 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       },
     }));
 
-    if (section === 'profile' || section === 'security') {
-      const p = get().settings.profile;
-      const s = get().settings.security;
-      apiFetch('/users/me', {
-        method: 'PUT',
-        body: JSON.stringify({
-          full_name: p.fullName,
-          email: p.email,
-          phone: p.phone,
-          role_title: p.roleTitle,
-          two_factor_enabled: s.twoFactorEnabled,
-          biometric_login: s.biometricLogin,
-          session_timeout_minutes: s.sessionTimeoutMinutes,
-        }),
-      }).catch(() => {});
-    } else if (section === 'privacy') {
-      const priv = get().settings.privacy;
-      apiFetch('/privacy/consents', {
-        method: 'PUT',
-        body: JSON.stringify({
-          household_id: get().currentHouseholdId,
-          point_cloud_only_mode: priv.pointCloudOnlyMode,
-          gdpr_dpdp_consent: priv.gdprDpdpConsent,
-          anonymize_analytics: priv.anonymizeAnalytics,
-          retention_days: priv.retentionDays,
-        }),
-      }).catch(() => {});
+    if (get().backendConnected) {
+      if (section === 'profile' || section === 'security') {
+        const p = get().settings.profile;
+        const s = get().settings.security;
+        apiFetch('/users/me', {
+          method: 'PUT',
+          body: JSON.stringify({
+            full_name: p.fullName,
+            email: p.email,
+            phone: p.phone,
+            role_title: p.roleTitle,
+            two_factor_enabled: s.twoFactorEnabled,
+            biometric_login: s.biometricLogin,
+            session_timeout_minutes: s.sessionTimeoutMinutes,
+          }),
+        }).catch(() => {});
+      } else if (section === 'privacy' && get().currentHouseholdId) {
+        const priv = get().settings.privacy;
+        apiFetch('/privacy/consents', {
+          method: 'PUT',
+          body: JSON.stringify({
+            household_id: get().currentHouseholdId,
+            point_cloud_only_mode: priv.pointCloudOnlyMode,
+            gdpr_dpdp_consent: priv.gdprDpdpConsent,
+            anonymize_analytics: priv.anonymizeAnalytics,
+            retention_days: priv.retentionDays,
+          }),
+        }).catch(() => {});
+      }
     }
 
     get().addToast({
@@ -1674,15 +1945,17 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     set((state) => ({
       households: state.households.map((h) => (h.id === householdId ? { ...h, ...patch } : h)),
     }));
-    apiFetch(`/households/${householdId}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: patch.name,
-        address: patch.address,
-        emergency_number: patch.emergencyNumber,
-        timezone: patch.timezone,
-      }),
-    }).catch(() => {});
+    if (get().backendConnected && householdId) {
+      apiFetch(`/households/${householdId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: patch.name,
+          address: patch.address,
+          emergency_number: patch.emergencyNumber,
+          timezone: patch.timezone,
+        }),
+      }).catch(() => {});
+    }
     get().addToast({
       title: 'Household Configuration Updated',
       description: 'Emergency dispatch and address metadata synced.',
@@ -1692,11 +1965,22 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
 
   triggerRadarSimulator: async (
     scenarioType,
-    deviceId = 'dev-1',
-    residentId = 'res-1',
+    deviceId,
+    residentId,
     roomName = 'Bedroom 1'
   ) => {
     const state = get();
+    const targetDeviceId = deviceId || state.devices[0]?.id;
+    const targetResidentId = residentId || state.residents[0]?.id;
+    if (!targetDeviceId && !targetResidentId) {
+      get().addToast({
+        title: 'Add a resident or sensor first',
+        description: 'Pair a radar sensor or register a resident to run live telemetry tests.',
+        variant: 'warning',
+      });
+      return;
+    }
+
     const scenarioToPosture: Record<SimulatorScenarioType, PostureState> = {
       walking: 'Walking',
       sitting: 'Sitting',
@@ -1709,10 +1993,9 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
     };
     const nextPosture = scenarioToPosture[scenarioType] || 'Walking';
 
-    // Immediate optimistic UI update clearly labelled as [SIMULATED TI IWRL6432]
     set((s) => ({
       residents: s.residents.map((r) =>
-        r.id === residentId && scenarioType !== 'device_offline'
+        r.id === targetResidentId && scenarioType !== 'device_offline'
           ? {
               ...r,
               posture: nextPosture,
@@ -1729,7 +2012,7 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : r
       ),
       devices: s.devices.map((d) =>
-        d.id === deviceId
+        d.id === targetDeviceId
           ? {
               ...d,
               status: scenarioType === 'device_offline' ? 'Offline' : 'Online',
@@ -1741,41 +2024,41 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
       ),
     }));
 
-    try {
-      const resp = await apiFetch('/iot/simulator/trigger', {
-        method: 'POST',
-        body: JSON.stringify({
-          household_id: state.currentHouseholdId,
-          device_id: deviceId,
-          resident_id: residentId,
-          room_name: roomName,
-          scenario_type: scenarioType,
-        }),
-      });
-      set((s) => ({
-        lastSimulatorResult: resp,
-        iotArchitecture: resp.iotArchitecture || s.iotArchitecture,
-        fallEvents:
-          resp.persistedEvent?.fallEvent &&
-          !s.fallEvents.some((f) => f.id === resp.persistedEvent.fallEvent.id)
-            ? [resp.persistedEvent.fallEvent, ...s.fallEvents]
-            : s.fallEvents,
-        emergencyAlerts:
-          resp.persistedEvent?.emergencyAlert &&
-          !s.emergencyAlerts.some((a) => a.id === resp.persistedEvent.emergencyAlert.id)
-            ? [resp.persistedEvent.emergencyAlert, ...s.emergencyAlerts]
-            : s.emergencyAlerts,
-      }));
-    } catch {
-      // Offline / local fallback
+    if (state.backendConnected && state.currentHouseholdId) {
+      try {
+        const resp = await apiFetch('/iot/simulator/trigger', {
+          method: 'POST',
+          body: JSON.stringify({
+            household_id: state.currentHouseholdId,
+            device_id: targetDeviceId || '',
+            resident_id: targetResidentId || '',
+            room_name: roomName,
+            scenario_type: scenarioType,
+          }),
+        });
+        set((s) => ({
+          lastSimulatorResult: resp,
+          iotArchitecture: resp.iotArchitecture || s.iotArchitecture,
+          fallEvents:
+            resp.persistedEvent?.fallEvent &&
+            !s.fallEvents.some((f) => f.id === resp.persistedEvent.fallEvent.id)
+              ? [resp.persistedEvent.fallEvent, ...s.fallEvents]
+              : s.fallEvents,
+          emergencyAlerts:
+            resp.persistedEvent?.emergencyAlert &&
+            !s.emergencyAlerts.some((a) => a.id === resp.persistedEvent.emergencyAlert.id)
+              ? [resp.persistedEvent.emergencyAlert, ...s.emergencyAlerts]
+              : s.emergencyAlerts,
+        }));
+      } catch {
+        // Local fallback
+      }
     }
 
     get().addToast({
       title: `[SIMULATED SENSOR] ${scenarioType.replace('_', ' ').toUpperCase()}`,
       description: get().cloudMqttConnected
-        ? `Routed simulated TI IWRL6432 frame via MQTT -> PyTorch AI (${
-            get().aiModelGovernance?.active_model_version ?? 'v2.4.0-pytorch-iwrl6432'
-          }).`
+        ? 'Routed simulated TI IWRL6432 frame via MQTT -> PyTorch AI.'
         : 'Cloud MQTT offline: Executed local edge fall inference on ESP32-S3 & buffered event.',
       variant:
         scenarioType === 'possible_fall'
@@ -1832,20 +2115,22 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
           : d
       ),
     }));
-    try {
-      const resp = await apiFetch('/iot/ota/update', {
-        method: 'POST',
-        body: JSON.stringify({
-          household_id: get().currentHouseholdId,
-          device_id: deviceId,
-          target_version: targetVersion,
-        }),
-      });
-      if (resp?.iotArchitecture) {
-        set({ iotArchitecture: resp.iotArchitecture });
+    if (get().backendConnected && get().currentHouseholdId) {
+      try {
+        const resp = await apiFetch('/iot/ota/update', {
+          method: 'POST',
+          body: JSON.stringify({
+            household_id: get().currentHouseholdId,
+            device_id: deviceId,
+            target_version: targetVersion,
+          }),
+        });
+        if (resp?.iotArchitecture) {
+          set({ iotArchitecture: resp.iotArchitecture });
+        }
+      } catch {
+        // Local fallback
       }
-    } catch {
-      // Local store fallback
     }
     get().addToast({
       title: `Signed OTA Rollout Succeeded (${targetVersion})`,
@@ -1856,24 +2141,28 @@ export const useEpoStore = create<EpoStoreState>((set, get) => ({
 
   switchActiveAiModelVersion: async (modelVersion) => {
     set((s) => ({
-      aiModelGovernance: {
-        ...s.aiModelGovernance,
-        active_model_version: modelVersion,
-      },
+      aiModelGovernance: s.aiModelGovernance
+        ? {
+            ...s.aiModelGovernance,
+            active_model_version: modelVersion,
+          }
+        : null,
     }));
-    try {
-      const resp = await apiFetch('/ai/models/active', {
-        method: 'POST',
-        body: JSON.stringify({
-          household_id: get().currentHouseholdId,
-          model_version: modelVersion,
-        }),
-      });
-      if (resp?.aiModelGovernance) {
-        set({ aiModelGovernance: resp.aiModelGovernance });
+    if (get().backendConnected && get().currentHouseholdId) {
+      try {
+        const resp = await apiFetch('/ai/models/active', {
+          method: 'POST',
+          body: JSON.stringify({
+            household_id: get().currentHouseholdId,
+            model_version: modelVersion,
+          }),
+        });
+        if (resp?.aiModelGovernance) {
+          set({ aiModelGovernance: resp.aiModelGovernance });
+        }
+      } catch {
+        // Local fallback
       }
-    } catch {
-      // Local store fallback
     }
     get().addToast({
       title: `Active AI Model Switched to ${modelVersion}`,

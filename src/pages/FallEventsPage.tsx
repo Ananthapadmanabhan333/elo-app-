@@ -93,7 +93,7 @@ export function FallEventsPage() {
   } = useForm<ReportEventFormValues>({
     resolver: zodResolver(reportEventSchema),
     defaultValues: {
-      residentId: residents[0]?.id ?? 'res-grandma',
+      residentId: residents[0]?.id ?? '',
       room: 'Bedroom 1',
       severity: 'High',
       confidence: 94,
@@ -111,7 +111,9 @@ export function FallEventsPage() {
     });
     reset();
     setReportModalOpen(false);
-    openEventDetail(newId);
+    if (newId) {
+      openEventDetail(newId);
+    }
   };
 
   const filteredEvents = fallEvents.filter((ev) => {
@@ -152,10 +154,11 @@ export function FallEventsPage() {
               <UserCheck className="w-4 h-4 text-[#0E7C55]" />
               <span className="text-xs font-semibold text-slate-500">Assigned Caregiver:</span>
               <select
-                value={selectedEvent.assignedCaregiverId ?? 'cg-anantha'}
+                value={selectedEvent.assignedCaregiverId ?? ''}
                 onChange={(e) => assignCaregiverToFall(selectedEvent.id, e.target.value)}
                 className="text-xs font-bold bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-800 cursor-pointer"
               >
+                <option value="">Unassigned</option>
                 {caregivers.map((cg) => (
                   <option key={cg.id} value={cg.id}>
                     {cg.name} ({cg.role})
@@ -576,11 +579,15 @@ export function FallEventsPage() {
                 {...register('residentId')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
               >
-                {residents.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name} (Age {r.age})
-                  </option>
-                ))}
+                {residents.length === 0 ? (
+                  <option value="">No residents added yet</option>
+                ) : (
+                  residents.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} (Age {r.age})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 

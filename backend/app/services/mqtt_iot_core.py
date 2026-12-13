@@ -218,9 +218,6 @@ class AWSIoTCoreMQTTOrchestrator:
         # Registered ingestion subscribers
         self._subscribers: list[Callable[[str, dict[str, Any]], None]] = []
 
-        # Seed default provisioned device identities
-        self._bootstrap_default_identities()
-
     def _bootstrap_default_identities(self) -> None:
         default_devices = [
             ("dev-001", "EPO-SN-60G-884101", "hh-trivandrum", "Living Room"),

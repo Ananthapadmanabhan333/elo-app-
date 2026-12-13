@@ -117,7 +117,7 @@ class EPOAiAssistantService:
                     f"Detected at {latest_fall.full_timestamp} with {latest_fall.confidence}% AI confidence ({latest_fall.severity} severity) by model {fall_detection_engine.active_model_version}.",
                     f"60GHz Radar Kinematics: Peak downward impact proxy {latest_fall.impact_velocity_g}g followed by {latest_fall.post_fall_immobility_seconds}s of floor-plane immobility.",
                     latest_fall.ai_explanation,
-                    f"Operational Status: {latest_fall.status}. Assigned Responder: {latest_fall.assigned_caregiver_name or 'Anantha Padmanabhan'}.",
+                    f"Operational Status: {latest_fall.status}. Assigned Responder: {latest_fall.assigned_caregiver_name or 'Unassigned'}.",
                     f"Non-Diagnostic Disclaimer: {MEDICAL_GUARDRAIL_DISCLAIMER}",
                 ]
                 suggested_actions = [

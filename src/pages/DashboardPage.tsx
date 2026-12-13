@@ -58,7 +58,10 @@ export function DashboardPage() {
     setAiSummaryVisible,
     aiSummaryText,
     regenerateAiSummary,
+    settings,
   } = useEpoStore();
+
+  const firstName = settings.profile.fullName?.trim().split(' ')[0] || '';
 
   const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
   const [heroVideoIdx, setHeroVideoIdx] = useState(0);
@@ -91,12 +94,14 @@ export function DashboardPage() {
 
   const onlineDevices = devices.filter((d) => d.status === 'Online');
   const activeEmergencies = fallEvents.filter((f) => f.status === 'Active Emergency');
-  const avgHeartRate = Math.round(
-    residents.reduce((acc, r) => acc + r.heartRate, 0) / Math.max(residents.length, 1)
-  );
-  const avgSleep = (
-    residents.reduce((acc, r) => acc + r.sleepHours, 0) / Math.max(residents.length, 1)
-  ).toFixed(1);
+  const avgHeartRate =
+    residents.length > 0
+      ? Math.round(residents.reduce((acc, r) => acc + r.heartRate, 0) / residents.length)
+      : null;
+  const avgSleep =
+    residents.length > 0
+      ? (residents.reduce((acc, r) => acc + r.sleepHours, 0) / residents.length).toFixed(1)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -122,7 +127,7 @@ export function DashboardPage() {
               <span className="hidden sm:inline">— {activeHeroVideo.subtitle}</span>
             </div>
             <h1 className="text-xl sm:text-[28px] font-extrabold text-white tracking-tight flex items-center gap-2 drop-shadow-xs">
-              Good afternoon, Anantha <span className="text-xl sm:text-2xl">👋</span>
+              Welcome{firstName ? `, ${firstName}` : ''} <span className="text-xl sm:text-2xl">👋</span>
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/90 mt-0.5 max-w-xl">
               Here&apos;s your household safety overview for today — powered by non-intrusive 60GHz radar care monitoring.
@@ -138,27 +143,29 @@ export function DashboardPage() {
                 onChange={(e) => setSelectedDateLabel(e.target.value)}
                 className="w-full sm:w-auto pl-9 pr-8 py-2 text-xs sm:text-sm font-medium bg-white/95 backdrop-blur-xs border border-white/40 rounded-xl text-slate-800 shadow-sm hover:bg-white focus:outline-none focus:border-[#0E7C55] cursor-pointer"
               >
-                <option value="Today, Oct 31, 2026">Today, Oct 31, 2026</option>
-                <option value="Yesterday, Oct 30, 2026">Yesterday, Oct 30, 2026</option>
-                <option value="Last 7 Days (Oct 25 – Oct 31)">Last 7 Days (Oct 25 – Oct 31)</option>
+                <option value="Today">Today</option>
+                <option value="Yesterday">Yesterday</option>
+                <option value="Last 7 Days">Last 7 Days</option>
               </select>
             </div>
 
             {/* Household Selector */}
-            <div className="relative inline-flex items-center w-full sm:w-auto">
-              <Home className="w-4 h-4 text-slate-600 absolute left-3 pointer-events-none" />
-              <select
-                value={currentHouseholdId}
-                onChange={(e) => setCurrentHousehold(e.target.value)}
-                className="w-full sm:w-auto pl-9 pr-8 py-2 text-xs sm:text-sm font-medium bg-white/95 backdrop-blur-xs border border-white/40 rounded-xl text-slate-800 shadow-sm hover:bg-white focus:outline-none focus:border-[#0E7C55] cursor-pointer"
-              >
-                {households.map((hh) => (
-                  <option key={hh.id} value={hh.id}>
-                    {hh.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {households.length > 0 && (
+              <div className="relative inline-flex items-center w-full sm:w-auto">
+                <Home className="w-4 h-4 text-slate-600 absolute left-3 pointer-events-none" />
+                <select
+                  value={currentHouseholdId}
+                  onChange={(e) => setCurrentHousehold(e.target.value)}
+                  className="w-full sm:w-auto pl-9 pr-8 py-2 text-xs sm:text-sm font-medium bg-white/95 backdrop-blur-xs border border-white/40 rounded-xl text-slate-800 shadow-sm hover:bg-white focus:outline-none focus:border-[#0E7C55] cursor-pointer"
+                >
+                  {households.map((hh) => (
+                    <option key={hh.id} value={hh.id}>
+                      {hh.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Live Monitoring Primary CTA */}
             <Button
@@ -212,7 +219,7 @@ export function DashboardPage() {
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Residents</p>
               <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#0E7C55]">
-                ↑ 0%
+                {residents.length === 0 ? 'None added' : 'Monitored'}
               </span>
             </div>
           </div>
@@ -229,11 +236,11 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-2xl font-extrabold text-slate-900 leading-none">
-                {fallEvents.filter((f) => f.timestamp.includes('Oct 31')).length}
+                {fallEvents.length}
               </p>
-              <p className="text-xs font-medium text-slate-500 mt-1">Fall Event</p>
-              <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#E5484D]">
-                ↑ +100%
+              <p className="text-xs font-medium text-slate-500 mt-1">Fall Events</p>
+              <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-slate-500">
+                {activeEmergencies.length > 0 ? `${activeEmergencies.length} active` : 'No active alerts'}
               </span>
             </div>
           </div>
@@ -250,12 +257,20 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-2xl font-extrabold text-slate-900 leading-none">
-                {devices.slice(0, 2).length}
+                {devices.length}
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Devices</p>
               <span className="inline-flex items-center gap-1.5 mt-2 text-xs font-semibold text-[#0E7C55]">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                {onlineDevices.length === devices.length ? 'All online' : `${onlineDevices.length} online`}
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    onlineDevices.length > 0 ? 'bg-emerald-500' : 'bg-slate-300'
+                  }`}
+                />
+                {devices.length === 0
+                  ? 'No devices'
+                  : onlineDevices.length === devices.length
+                  ? 'All online'
+                  : `${onlineDevices.length} online`}
               </span>
             </div>
           </div>
@@ -272,11 +287,17 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-2xl font-extrabold text-slate-900 leading-none">
-                {avgHeartRate} <span className="text-base font-bold">bpm</span>
+                {avgHeartRate !== null ? (
+                  <>
+                    {avgHeartRate} <span className="text-base font-bold">bpm</span>
+                  </>
+                ) : (
+                  '--'
+                )}
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Avg. Heart Rate</p>
-              <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-[#0E7C55]">
-                Normal
+              <span className="inline-block mt-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                {avgHeartRate !== null ? 'Normal' : 'No data'}
               </span>
             </div>
           </div>
@@ -293,11 +314,17 @@ export function DashboardPage() {
             </div>
             <div>
               <p className="text-2xl font-extrabold text-slate-900 leading-none">
-                {avgSleep} <span className="text-base font-bold">hrs</span>
+                {avgSleep !== null ? (
+                  <>
+                    {avgSleep} <span className="text-base font-bold">hrs</span>
+                  </>
+                ) : (
+                  '--'
+                )}
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Avg. Sleep</p>
-              <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-[#0E7C55]">
-                ↑ +12%
+              <span className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-slate-500">
+                {avgSleep !== null ? 'Tracked' : 'No data'}
               </span>
             </div>
           </div>
@@ -381,87 +408,96 @@ export function DashboardPage() {
             </div>
 
             <div className="h-[220px] w-full mt-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={DAILY_ACTIVITY_TREND_DATA}
-                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="walkGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10855B" stopOpacity={0.22} />
-                      <stop offset="95%" stopColor="#10855B" stopOpacity={0.0} />
-                    </linearGradient>
-                    <linearGradient id="sitGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.16} />
-                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0} />
-                    </linearGradient>
-                    <linearGradient id="lieGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.14} />
-                      <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                  <XAxis
-                    dataKey="time"
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval={2}
-                  />
-                  <YAxis
-                    tickFormatter={(v) => `${v}%`}
-                    domain={[0, 100]}
-                    tick={{ fontSize: 11, fill: '#64748B' }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#06281E',
-                      border: 'none',
-                      borderRadius: '12px',
-                      color: '#fff',
-                      fontSize: '12px',
-                    }}
-                  />
-                  {!hiddenSeries.Walking && (
-                    <Area
-                      type="monotone"
-                      dataKey="Walking"
-                      stroke="#10855B"
-                      strokeWidth={2.2}
-                      fill="url(#walkGrad)"
+              {DAILY_ACTIVITY_TREND_DATA.length === 0 ? (
+                <div className="h-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-4">
+                  <p className="text-sm font-semibold text-slate-700">No telemetry trend yet</p>
+                  <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                    Connect radar sensors and add residents to view live hourly activity trends.
+                  </p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={DAILY_ACTIVITY_TREND_DATA}
+                    margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="walkGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10855B" stopOpacity={0.22} />
+                        <stop offset="95%" stopColor="#10855B" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="sitGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.16} />
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="lieGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.14} />
+                        <stop offset="95%" stopColor="#8B5CF6" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                    <XAxis
+                      dataKey="time"
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
+                      interval={2}
                     />
-                  )}
-                  {!hiddenSeries.Sitting && (
-                    <Area
-                      type="monotone"
-                      dataKey="Sitting"
-                      stroke="#2563EB"
-                      strokeWidth={2}
-                      fill="url(#sitGrad)"
+                    <YAxis
+                      tickFormatter={(v) => `${v}%`}
+                      domain={[0, 100]}
+                      tick={{ fontSize: 11, fill: '#64748B' }}
+                      axisLine={false}
+                      tickLine={false}
                     />
-                  )}
-                  {!hiddenSeries.Lying && (
-                    <Area
-                      type="monotone"
-                      dataKey="Lying"
-                      stroke="#8B5CF6"
-                      strokeWidth={2}
-                      fill="url(#lieGrad)"
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#06281E',
+                        border: 'none',
+                        borderRadius: '12px',
+                        color: '#fff',
+                        fontSize: '12px',
+                      }}
                     />
-                  )}
-                  {!hiddenSeries.Inactivity && (
-                    <Area
-                      type="monotone"
-                      dataKey="Inactivity"
-                      stroke="#94A3B8"
-                      strokeWidth={1.8}
-                      fill="none"
-                    />
-                  )}
-                </AreaChart>
-              </ResponsiveContainer>
+                    {!hiddenSeries.Walking && (
+                      <Area
+                        type="monotone"
+                        dataKey="Walking"
+                        stroke="#10855B"
+                        strokeWidth={2.2}
+                        fill="url(#walkGrad)"
+                      />
+                    )}
+                    {!hiddenSeries.Sitting && (
+                      <Area
+                        type="monotone"
+                        dataKey="Sitting"
+                        stroke="#2563EB"
+                        strokeWidth={2}
+                        fill="url(#sitGrad)"
+                      />
+                    )}
+                    {!hiddenSeries.Lying && (
+                      <Area
+                        type="monotone"
+                        dataKey="Lying"
+                        stroke="#8B5CF6"
+                        strokeWidth={2}
+                        fill="url(#lieGrad)"
+                      />
+                    )}
+                    {!hiddenSeries.Inactivity && (
+                      <Area
+                        type="monotone"
+                        dataKey="Inactivity"
+                        stroke="#94A3B8"
+                        strokeWidth={1.8}
+                        fill="none"
+                      />
+                    )}
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
         </Card>
@@ -480,52 +516,61 @@ export function DashboardPage() {
             </div>
 
             <div className="space-y-3">
-              {dashboardEvents.slice(0, 3).map((ev) => {
-                const isHigh = ev.severity === 'High';
-                const isMed = ev.severity === 'Medium';
-                return (
-                  <div
-                    key={ev.id}
-                    onClick={() =>
-                      ev.linkedFallEventId
-                        ? navigate(`/fall-events?eventId=${ev.linkedFallEventId}`)
-                        : navigate('/fall-events')
-                    }
-                    className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/70 transition-all cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                          isHigh
-                            ? 'bg-[#FFEFEF] text-[#E5484D]'
-                            : isMed
-                            ? 'bg-amber-50 text-amber-600'
-                            : 'bg-emerald-50 text-[#0E7C55]'
-                        }`}
-                      >
-                        {isHigh ? (
-                          <AlertTriangle className="w-4 h-4" />
-                        ) : isMed ? (
-                          <Footprints className="w-4 h-4" />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4" />
-                        )}
+              {dashboardEvents.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center">
+                  <p className="text-sm font-semibold text-slate-700">No recent events</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Fall alerts and activity transitions will appear here once sensors are active.
+                  </p>
+                </div>
+              ) : (
+                dashboardEvents.slice(0, 3).map((ev) => {
+                  const isHigh = ev.severity === 'High';
+                  const isMed = ev.severity === 'Medium';
+                  return (
+                    <div
+                      key={ev.id}
+                      onClick={() =>
+                        ev.linkedFallEventId
+                          ? navigate(`/fall-events?eventId=${ev.linkedFallEventId}`)
+                          : navigate('/fall-events')
+                      }
+                      className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50/70 transition-all cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                            isHigh
+                              ? 'bg-[#FFEFEF] text-[#E5484D]'
+                              : isMed
+                              ? 'bg-amber-50 text-amber-600'
+                              : 'bg-emerald-50 text-[#0E7C55]'
+                          }`}
+                        >
+                          {isHigh ? (
+                            <AlertTriangle className="w-4 h-4" />
+                          ) : isMed ? (
+                            <Footprints className="w-4 h-4" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">{ev.title}</p>
+                          <p className="text-xs text-slate-500 truncate">{ev.subtitle}</p>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 truncate">{ev.title}</p>
-                        <p className="text-xs text-slate-500 truncate">{ev.subtitle}</p>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <SeverityBadge severity={ev.severity} />
-                      <span className="text-xs font-medium text-slate-500 w-10 text-right">
-                        {ev.time}
-                      </span>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <SeverityBadge severity={ev.severity} />
+                        <span className="text-xs font-medium text-slate-500 w-10 text-right">
+                          {ev.time}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
         </Card>
@@ -538,51 +583,63 @@ export function DashboardPage() {
             </div>
 
             <div className="space-y-3.5">
-              {residents.map((res) => (
-                <div
-                  key={res.id}
-                  onClick={() => navigate(`/residents?residentId=${res.id}`)}
-                  className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-slate-50/60 transition-all cursor-pointer"
-                >
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={res.avatar}
-                      alt={res.name}
-                      className="w-12 h-12 rounded-full object-cover border border-slate-200"
-                    />
-                    <div>
-                      <p className="text-sm font-bold text-slate-900">{res.name}</p>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
-                        <span>Age {res.age}</span>
-                        <span>•</span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-semibold ${
-                            res.posture === 'Walking'
-                              ? 'text-[#0E7C55]'
-                              : res.posture === 'Sitting'
-                              ? 'text-blue-600'
-                              : 'text-amber-600'
-                          }`}
-                        >
+              {residents.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center space-y-2.5">
+                  <p className="text-sm font-semibold text-slate-700">No residents yet</p>
+                  <p className="text-xs text-slate-500">
+                    Add your first household resident to monitor live posture and vitals.
+                  </p>
+                  <Button variant="emerald" size="sm" onClick={() => navigate('/residents')}>
+                    Add Resident
+                  </Button>
+                </div>
+              ) : (
+                residents.map((res) => (
+                  <div
+                    key={res.id}
+                    onClick={() => navigate(`/residents?residentId=${res.id}`)}
+                    className="flex items-center justify-between p-3 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-slate-50/60 transition-all cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={res.avatar}
+                        alt={res.name}
+                        className="w-12 h-12 rounded-full object-cover border border-slate-200"
+                      />
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">{res.name}</p>
+                        <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
+                          <span>Age {res.age}</span>
+                          <span>•</span>
                           <span
-                            className={`w-2 h-2 rounded-full ${
+                            className={`inline-flex items-center gap-1 font-semibold ${
                               res.posture === 'Walking'
-                                ? 'bg-[#0E7C55]'
+                                ? 'text-[#0E7C55]'
                                 : res.posture === 'Sitting'
-                                ? 'bg-blue-600'
-                                : 'bg-amber-500'
+                                ? 'text-blue-600'
+                                : 'text-amber-600'
                             }`}
-                          />
-                          {res.posture}
-                        </span>
+                          >
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                res.posture === 'Walking'
+                                  ? 'bg-[#0E7C55]'
+                                  : res.posture === 'Sitting'
+                                  ? 'bg-blue-600'
+                                  : 'bg-amber-500'
+                              }`}
+                            />
+                            {res.posture}
+                          </span>
+                        </div>
                       </div>
                     </div>
+                    <div className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center text-slate-400">
+                      <ChevronRight className="w-4 h-4" />
+                    </div>
                   </div>
-                  <div className="w-7 h-7 rounded-full border border-slate-200 flex items-center justify-center text-slate-400">
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </Card>
@@ -603,92 +660,113 @@ export function DashboardPage() {
           </div>
 
           <div className="space-y-3">
-            {devices.slice(0, 2).map((dev) => (
-              <div
-                key={dev.id}
-                onClick={() => navigate('/devices')}
-                className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 bg-slate-50/40 transition-all cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
-                    <div className="w-4 h-4 rounded-xs bg-[#06281E]" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{dev.name}</p>
-                    <p className="text-xs text-slate-500">
-                      {dev.room === 'Bedroom 1' ? 'Bedroom' : dev.room}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      dev.status === 'Online'
-                        ? 'bg-emerald-50 text-[#0E7C55] border border-emerald-200/60'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        dev.status === 'Online' ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                    />
-                    {dev.status}
-                  </span>
-                  <SignalBars strength={dev.signalStrength} />
-                </div>
+            {devices.length === 0 ? (
+              <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center space-y-2.5">
+                <p className="text-sm font-semibold text-slate-700">No devices paired</p>
+                <p className="text-xs text-slate-500">
+                  Register an EPO Sense 60GHz radar sensor to view signal and health diagnostics.
+                </p>
+                <Button variant="emerald" size="sm" onClick={() => navigate('/devices')}>
+                  Pair Device
+                </Button>
               </div>
-            ))}
+            ) : (
+              devices.slice(0, 4).map((dev) => (
+                <div
+                  key={dev.id}
+                  onClick={() => navigate('/devices')}
+                  className="flex items-center justify-between p-3.5 rounded-xl border border-slate-100 hover:border-slate-200 bg-slate-50/40 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shadow-2xs">
+                      <div className="w-4 h-4 rounded-xs bg-[#06281E]" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">{dev.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {dev.room === 'Bedroom 1' ? 'Bedroom' : dev.room}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        dev.status === 'Online'
+                          ? 'bg-emerald-50 text-[#0E7C55] border border-emerald-200/60'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          dev.status === 'Online' ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
+                      {dev.status}
+                    </span>
+                    <SignalBars strength={dev.signalStrength} />
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </Card>
 
         {/* Activity Distribution (Today) */}
         <Card className="p-5 lg:col-span-4">
           <h2 className="text-base font-bold text-slate-900 mb-3">Activity Distribution (Today)</h2>
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative w-36 h-36 shrink-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={TODAY_ACTIVITY_DISTRIBUTION}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={44}
-                    outerRadius={62}
-                    paddingAngle={2}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {TODAY_ACTIVITY_DISTRIBUTION.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-base font-extrabold text-slate-900 leading-none">
-                  8.4 hrs
-                </span>
-                <span className="text-[11px] font-medium text-slate-500 mt-0.5">Active Time</span>
+          {TODAY_ACTIVITY_DISTRIBUTION.length === 0 ? (
+            <div className="h-36 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-4">
+              <p className="text-sm font-semibold text-slate-700">No activity distribution yet</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Posture breakdowns will populate automatically from live radar streams.
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-4">
+              <div className="relative w-36 h-36 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={TODAY_ACTIVITY_DISTRIBUTION}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={44}
+                      outerRadius={62}
+                      paddingAngle={2}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {TODAY_ACTIVITY_DISTRIBUTION.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-base font-extrabold text-slate-900 leading-none">
+                    0 hrs
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500 mt-0.5">Active Time</span>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-2">
+                {TODAY_ACTIVITY_DISTRIBUTION.map((item) => (
+                  <div key={item.name} className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-2 font-medium text-slate-600">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.name}
+                    </span>
+                    <span className="font-bold text-slate-800">{item.value}%</span>
+                  </div>
+                ))}
               </div>
             </div>
-
-            <div className="flex-1 space-y-2">
-              {TODAY_ACTIVITY_DISTRIBUTION.map((item) => (
-                <div key={item.name} className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 font-medium text-slate-600">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    {item.name}
-                  </span>
-                  <span className="font-bold text-slate-800">{item.value}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </Card>
 
         {/* EPO AI Summary */}

@@ -46,7 +46,7 @@ export function LiveMonitoringPage() {
   } = useEpoStore();
 
   const [viewMode, setViewMode] = useState<'floorplan' | 'list'>('floorplan');
-  const [selectedResidentId, setSelectedResidentId] = useState<string>(residents[0]?.id ?? 'res-grandma');
+  const [selectedResidentId, setSelectedResidentId] = useState<string>(residents[0]?.id ?? '');
   const [selectedRoomFilter, setSelectedRoomFilter] = useState<RoomId | 'All'>('All');
   const [zoom, setZoom] = useState<number>(1);
   const [is3D, setIs3D] = useState<boolean>(false);
@@ -55,6 +55,7 @@ export function LiveMonitoringPage() {
     residents.find((r) => r.id === selectedResidentId) ?? residents[0];
   const onlineDevices = devices.filter((d) => d.status === 'Online');
   const activeEmergencies = fallEvents.filter((f) => f.status === 'Active Emergency');
+  const deviceInRoom = (room: RoomId) => devices.find((d) => d.room === room);
 
   return (
     <div className="space-y-6">
@@ -70,20 +71,22 @@ export function LiveMonitoringPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative inline-flex items-center">
-            <Home className="w-4 h-4 text-slate-500 absolute left-3 pointer-events-none" />
-            <select
-              value={currentHouseholdId}
-              onChange={(e) => setCurrentHousehold(e.target.value)}
-              className="pl-9 pr-8 py-2 text-xs sm:text-sm font-medium bg-white border border-slate-200 rounded-xl text-slate-700 shadow-2xs focus:outline-none focus:border-[#0E7C55] cursor-pointer"
-            >
-              {households.map((hh) => (
-                <option key={hh.id} value={hh.id}>
-                  {hh.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {households.length > 0 && (
+            <div className="relative inline-flex items-center">
+              <Home className="w-4 h-4 text-slate-500 absolute left-3 pointer-events-none" />
+              <select
+                value={currentHouseholdId}
+                onChange={(e) => setCurrentHousehold(e.target.value)}
+                className="pl-9 pr-8 py-2 text-xs sm:text-sm font-medium bg-white border border-slate-200 rounded-xl text-slate-700 shadow-2xs focus:outline-none focus:border-[#0E7C55] cursor-pointer"
+              >
+                {households.map((hh) => (
+                  <option key={hh.id} value={hh.id}>
+                    {hh.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#0E7C55]">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
@@ -204,9 +207,11 @@ export function LiveMonitoringPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Bedroom 1</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
-                      EPO #002
-                    </span>
+                    {deviceInRoom('Bedroom 1') && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
+                        {deviceInRoom('Bedroom 1')?.name}
+                      </span>
+                    )}
                   </div>
                   {/* Furniture: Double Bed */}
                   <div className="mt-2 ml-2 w-24 h-20 rounded-md bg-white border-2 border-slate-300 shadow-2xs flex flex-col justify-between p-1.5">
@@ -238,6 +243,11 @@ export function LiveMonitoringPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Bedroom 2</span>
+                    {deviceInRoom('Bedroom 2') && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
+                        {deviceInRoom('Bedroom 2')?.name}
+                      </span>
+                    )}
                   </div>
                   {/* Bed */}
                   <div className="mt-2 ml-auto mr-2 w-24 h-20 rounded-md bg-white border-2 border-slate-300 shadow-2xs flex flex-col justify-between p-1.5">
@@ -261,9 +271,11 @@ export function LiveMonitoringPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Kitchen</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
-                      EPO #004
-                    </span>
+                    {deviceInRoom('Kitchen') && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
+                        {deviceInRoom('Kitchen')?.name}
+                      </span>
+                    )}
                   </div>
                   {/* Kitchen Counter & Sink */}
                   <div className="mt-3 w-12 h-24 rounded bg-slate-200 border border-slate-300 p-1.5 space-y-2">
@@ -289,9 +301,11 @@ export function LiveMonitoringPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Living Room</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
-                      EPO #001
-                    </span>
+                    {deviceInRoom('Living Room') && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
+                        {deviceInRoom('Living Room')?.name}
+                      </span>
+                    )}
                   </div>
                   {/* Sofa & Rug */}
                   <div className="mt-6 mx-auto w-36 h-16 rounded-lg bg-amber-100/70 border border-amber-200 flex items-center justify-center">
@@ -312,9 +326,11 @@ export function LiveMonitoringPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800">Bathroom</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
-                      EPO #003
-                    </span>
+                    {deviceInRoom('Bathroom') && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#0E7C55]">
+                        {deviceInRoom('Bathroom')?.name}
+                      </span>
+                    )}
                   </div>
                   {/* Bathtub */}
                   <div className="mt-4 ml-auto w-14 h-22 rounded-lg bg-white border-2 border-slate-300 p-1">
@@ -467,45 +483,57 @@ export function LiveMonitoringPage() {
 
           {/* Right Panel: Resident Cards & Home Status (4 cols) */}
           <div className="lg:col-span-4 space-y-4">
-            {residents.map((res) => {
-              const isSelected = res.id === selectedResident?.id;
-              return (
-                <Card
-                  key={res.id}
-                  onClick={() => setSelectedResidentId(res.id)}
-                  className={cn(
-                    'p-4 transition-all cursor-pointer',
-                    isSelected
-                      ? 'border-[#0E7C55] ring-2 ring-[#0E7C55]/15'
-                      : 'hover:border-slate-300'
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3.5">
-                      <img
-                        src={res.avatar}
-                        alt={res.name}
-                        className="w-12 h-12 rounded-full object-cover border border-slate-200"
-                      />
-                      <div>
-                        <p className="text-base font-extrabold text-slate-900">{res.name}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">{res.room}</p>
+            {residents.length === 0 ? (
+              <Card className="p-6 text-center space-y-2.5">
+                <p className="text-sm font-bold text-slate-800">No residents monitored yet</p>
+                <p className="text-xs text-slate-500">
+                  Add a resident profile and pair a 60GHz radar sensor to see live room tracking.
+                </p>
+                <Button variant="emerald" size="sm" onClick={() => navigate('/residents')}>
+                  Add Resident
+                </Button>
+              </Card>
+            ) : (
+              residents.map((res) => {
+                const isSelected = res.id === selectedResident?.id;
+                return (
+                  <Card
+                    key={res.id}
+                    onClick={() => setSelectedResidentId(res.id)}
+                    className={cn(
+                      'p-4 transition-all cursor-pointer',
+                      isSelected
+                        ? 'border-[#0E7C55] ring-2 ring-[#0E7C55]/15'
+                        : 'hover:border-slate-300'
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3.5">
+                        <img
+                          src={res.avatar}
+                          alt={res.name}
+                          className="w-12 h-12 rounded-full object-cover border border-slate-200"
+                        />
+                        <div>
+                          <p className="text-base font-extrabold text-slate-900">{res.name}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">{res.room}</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400" />
+                    </div>
+
+                    <div className="mt-3.5 flex items-center justify-between">
+                      <PostureBadge posture={res.posture} />
+                      <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
+                        <span>{res.heartRate} bpm</span>
+                        <span>•</span>
+                        <span>Updated {res.lastUpdate}</span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </div>
-
-                  <div className="mt-3.5 flex items-center justify-between">
-                    <PostureBadge posture={res.posture} />
-                    <div className="flex items-center gap-3 text-xs text-slate-500 font-medium">
-                      <span>{res.heartRate} bpm</span>
-                      <span>•</span>
-                      <span>Updated {res.lastUpdate}</span>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+                  </Card>
+                );
+              })
+            )}
 
             {/* Home Status Card */}
             <Card className="p-5">
@@ -517,7 +545,7 @@ export function LiveMonitoringPage() {
                 </div>
                 <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-xs font-semibold text-slate-800">
                   <CheckCircle2 className="w-4 h-4 text-[#0E7C55] shrink-0" />
-                  <span>{onlineDevices.slice(0, 2).length} Devices Online</span>
+                  <span>{onlineDevices.length} Devices Online</span>
                 </div>
                 <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/60 text-xs font-semibold text-slate-800">
                   <CheckCircle2 className="w-4 h-4 text-[#0E7C55] shrink-0" />
@@ -563,58 +591,72 @@ export function LiveMonitoringPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {residents.map((res) => {
-                  const dev = devices.find((d) => d.id === res.assignedDeviceId) ?? devices[0];
-                  return (
-                    <tr key={res.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-4 px-5">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={res.avatar}
-                            alt={res.name}
-                            className="w-9 h-9 rounded-full object-cover"
-                          />
-                          <div>
-                            <p className="font-bold text-slate-900">{res.name}</p>
-                            <p className="text-xs text-slate-500">Age {res.age}</p>
+                {residents.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center text-slate-500 text-sm">
+                      No residents registered yet. Add residents to monitor live room telemetry.
+                    </td>
+                  </tr>
+                ) : (
+                  residents.map((res) => {
+                    const dev = devices.find((d) => d.id === res.assignedDeviceId);
+                    return (
+                      <tr key={res.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-4 px-5">
+                          <div className="flex items-center gap-3">
+                            <img
+                              src={res.avatar}
+                              alt={res.name}
+                              className="w-9 h-9 rounded-full object-cover"
+                            />
+                            <div>
+                              <p className="font-bold text-slate-900">{res.name}</p>
+                              <p className="text-xs text-slate-500">Age {res.age}</p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 font-semibold text-slate-700">{res.room}</td>
-                      <td className="py-4 px-4">
-                        <PostureBadge posture={res.posture} />
-                      </td>
-                      <td className="py-4 px-4 text-xs font-semibold text-slate-700">
-                        {res.heartRate} bpm • {res.respirationRate} rpm
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {res.inactivityMinutes} mins stationary
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-800">{dev.name}</span>
-                          <SignalBars strength={dev.signalStrength} />
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-xs text-slate-500">{res.lastUpdate}</td>
-                      <td className="py-4 px-5 text-right">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedResidentId(res.id);
-                            setViewMode('floorplan');
-                          }}
-                        >
-                          Locate on Plan
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td className="py-4 px-4 font-semibold text-slate-700">{res.room}</td>
+                        <td className="py-4 px-4">
+                          <PostureBadge posture={res.posture} />
+                        </td>
+                        <td className="py-4 px-4 text-xs font-semibold text-slate-700">
+                          {res.heartRate} bpm • {res.respirationRate} rpm
+                        </td>
+                        <td className="py-4 px-4">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                            <Clock className="w-3.5 h-3.5 text-slate-400" />
+                            {res.inactivityMinutes} mins stationary
+                          </span>
+                        </td>
+                        <td className="py-4 px-4">
+                          {dev ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-semibold text-slate-800">
+                                {dev.name}
+                              </span>
+                              <SignalBars strength={dev.signalStrength} />
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">Unassigned</span>
+                          )}
+                        </td>
+                        <td className="py-4 px-4 text-xs text-slate-500">{res.lastUpdate}</td>
+                        <td className="py-4 px-5 text-right">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedResidentId(res.id);
+                              setViewMode('floorplan');
+                            }}
+                          >
+                            Locate on Plan
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -682,8 +724,8 @@ export function LiveMonitoringPage() {
               onClick={() =>
                 triggerRadarSimulator(
                   btn.id,
-                  selectedResident?.assignedDeviceId ?? 'dev-1',
-                  selectedResident?.id ?? 'res-1',
+                  selectedResident?.assignedDeviceId ?? devices[0]?.id,
+                  selectedResident?.id,
                   selectedResident?.room ?? 'Bedroom 1'
                 )
               }
@@ -705,7 +747,7 @@ export function LiveMonitoringPage() {
             </span>
             <span>
               <strong>Validated Events:</strong>{' '}
-              {iotArchitecture?.ingestion_guard_stats?.total_validated ?? 18}
+              {iotArchitecture?.ingestion_guard_stats?.total_validated ?? 0}
             </span>
             <span>
               <strong>Deduplicated Drops:</strong>{' '}

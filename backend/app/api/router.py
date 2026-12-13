@@ -150,15 +150,17 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)) -> di
     db.flush()
 
     hh_id = f"hh-{uuid.uuid4().hex[:8]}"
+    is_eu = payload.region_code == "EU"
     new_hh = Household(
         id=hh_id,
         name=payload.household_name or "My EPO Household",
-        city="Trivandrum",
-        country="India",
-        region_code="IN",
-        address="Registered Household Address",
-        emergency_number="108",
-        timezone="Asia/Kolkata (IST, UTC+05:30)",
+        city="European Union" if is_eu else "India",
+        country="Germany (EU)" if is_eu else "India",
+        region_code=payload.region_code,
+        address="",
+        emergency_number="112 (European Emergency Number)" if is_eu else "108 (India Emergency Medical Dispatch)",
+        timezone="Europe/Berlin (CET, UTC+01:00)" if is_eu else "Asia/Kolkata (IST, UTC+05:30)",
+        language="English (EU)" if is_eu else "English (India)",
         owner_id=user_id,
     )
     db.add(new_hh)
@@ -171,6 +173,38 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)) -> di
         role=payload.role,
     )
     db.add(membership)
+
+    default_rooms = [
+        ("Bedroom 1", "bedroom"),
+        ("Bedroom 2", "bedroom"),
+        ("Living Room", "living"),
+        ("Kitchen", "kitchen"),
+        ("Bathroom", "bathroom"),
+    ]
+    for r_name, r_type in default_rooms:
+        db.add(
+            Room(
+                id=f"rm-{uuid.uuid4().hex[:8]}",
+                household_id=hh_id,
+                name=r_name,
+                room_type=r_type,
+            )
+        )
+
+    db.add(
+        Subscription(
+            id=f"sub-{uuid.uuid4().hex[:8]}",
+            household_id=hh_id,
+            plan_id="essential",
+            plan_name="EPO Essential",
+            price_inr=399,
+            price_eur=9,
+            max_residents=1,
+            max_devices=2,
+            status="Active",
+            currency_region=payload.region_code,
+        )
+    )
     db.commit()
 
     record_audit_log(db, new_user, "USER_REGISTERED", "user", user_id, hh_id)
@@ -1467,19 +1501,30 @@ def get_analytics_overview(
     residents = db.query(Resident).filter(Resident.household_id == household_id).all()
 
     avg_sleep = (
-        round(sum(r.sleep_hours for r in residents) / max(len(residents), 1), 1)
+        round(sum(r.sleep_hours for r in residents) / len(residents), 1)
         if residents
-        else 6.8
+        else 0.0
     )
+    active_residents = sum(1 for r in residents if r.posture != "Inactivity")
+    activity_rate = round((active_residents / len(residents)) * 100) if residents else 0
+    caregivers = db.query(Caregiver).filter(Caregiver.household_id == household_id).all()
+    measured_cgs = [c for c in caregivers if (c.avg_response_time_min or 0) > 0]
+    avg_resp = (
+        round(sum(c.avg_response_time_min for c in measured_cgs) / len(measured_cgs), 1)
+        if measured_cgs
+        else 0.0
+    )
+    online_devs = sum(1 for d in devs if d.status == "Online")
+    uptime_pct = round((online_devs / len(devs)) * 100.0, 2) if devs else 0.0
     return {
         "householdId": household_id,
         "period": period,
         "totalFalls": len(falls),
-        "activityRatePercent": 92,
+        "activityRatePercent": activity_rate,
         "avgSleepHours": avg_sleep,
-        "avgResponseTimeMin": 2.4,
-        "deviceUptimePercent": 99.94,
-        "onlineDevicesCount": sum(1 for d in devs if d.status == "Online"),
+        "avgResponseTimeMin": avg_resp,
+        "deviceUptimePercent": uptime_pct,
+        "onlineDevicesCount": online_devs,
     }
 
 

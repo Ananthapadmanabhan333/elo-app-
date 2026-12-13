@@ -32,20 +32,44 @@ import { useEpoStore } from '@/store/useEpoStore';
 import { Button, Card, Modal } from '@/components/ui/Primitives';
 
 export function AnalyticsPage() {
-  const { fallEvents, devices, addToast, aiModelGovernance, switchActiveAiModelVersion } =
-    useEpoStore();
+  const {
+    residents,
+    fallEvents,
+    devices,
+    caregivers,
+    addToast,
+    aiModelGovernance,
+    switchActiveAiModelVersion,
+  } = useEpoStore();
   const [period, setPeriod] = useState<'daily' | 'weekly' | '30d'>('30d');
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
-  const activeModelVersion =
-    aiModelGovernance?.active_model_version ?? 'v2.4.0-pytorch-iwrl6432';
-  const evalReport =
-    aiModelGovernance?.evaluations?.[activeModelVersion] ??
-    aiModelGovernance?.evaluations?.['v2.4.0-pytorch-iwrl6432'];
+  const activeModelVersion = aiModelGovernance?.active_model_version ?? '';
+  const evalReport = activeModelVersion
+    ? aiModelGovernance?.evaluations?.[activeModelVersion]
+    : null;
+
+  const avgSleepHrs =
+    residents.length > 0
+      ? `${(residents.reduce((sum, r) => sum + r.sleepHours, 0) / residents.length).toFixed(1)} hrs`
+      : '--';
+  const activeCaregivers = caregivers.filter((c) => c.avgResponseTimeMin > 0);
+  const avgResponseLabel =
+    activeCaregivers.length > 0
+      ? `${(
+          activeCaregivers.reduce((sum, c) => sum + c.avgResponseTimeMin, 0) /
+          activeCaregivers.length
+        ).toFixed(1)} min`
+      : '--';
+  const avgUptimeLabel =
+    devices.length > 0
+      ? `${(
+          devices.reduce((sum, d) => sum + d.diagnostics.uptimePercent, 0) / devices.length
+        ).toFixed(2)}%`
+      : '--';
 
   const multiplier = period === 'daily' ? 0.1 : period === 'weekly' ? 0.35 : 1;
-  const totalHoursLabel =
-    period === 'daily' ? '18.2 hrs' : period === 'weekly' ? '294 hrs' : '1,243 hrs';
+  const totalHoursLabel = '0 hrs';
 
   const handleDownloadCsv = () => {
     const headers = ['Event ID,Resident,Room,Timestamp,Confidence,Severity,Status'];
@@ -109,8 +133,8 @@ export function AnalyticsPage() {
                 {fallEvents.length}
               </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Total Falls</p>
-              <span className="inline-block mt-2 text-xs font-semibold text-[#E5484D]">
-                ↑ +25%
+              <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
+                {fallEvents.length === 0 ? 'No events' : 'Recorded'}
               </span>
             </div>
           </div>
@@ -122,10 +146,12 @@ export function AnalyticsPage() {
               <Activity className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-2xl font-extrabold text-slate-900 leading-none">92%</p>
+              <p className="text-2xl font-extrabold text-slate-900 leading-none">
+                {residents.length > 0 ? `${Math.round((residents.filter((r) => r.posture !== 'Inactivity').length / residents.length) * 100)}%` : '--'}
+              </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Activity Rate</p>
-              <span className="inline-block mt-2 text-xs font-semibold text-[#0E7C55]">
-                ↑ +6%
+              <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
+                {residents.length > 0 ? 'Live' : 'No data'}
               </span>
             </div>
           </div>
@@ -137,10 +163,10 @@ export function AnalyticsPage() {
               <Moon className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-2xl font-extrabold text-slate-900 leading-none">6.8 hrs</p>
+              <p className="text-2xl font-extrabold text-slate-900 leading-none">{avgSleepHrs}</p>
               <p className="text-xs font-medium text-slate-500 mt-1">Avg. Sleep</p>
-              <span className="inline-block mt-2 text-xs font-semibold text-[#0E7C55]">
-                ↑ +9%
+              <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
+                {residents.length > 0 ? 'Tracked' : 'No data'}
               </span>
             </div>
           </div>
@@ -152,10 +178,12 @@ export function AnalyticsPage() {
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-2xl font-extrabold text-slate-900 leading-none">2.4 min</p>
+              <p className="text-2xl font-extrabold text-slate-900 leading-none">
+                {avgResponseLabel}
+              </p>
               <p className="text-xs font-medium text-slate-500 mt-1">Avg. Response</p>
-              <span className="inline-block mt-2 text-xs font-semibold text-[#0E7C55]">
-                ↓ -28%
+              <span className="inline-block mt-2 text-xs font-semibold text-slate-500">
+                {activeCaregivers.length > 0 ? 'Measured' : 'No data'}
               </span>
             </div>
           </div>
@@ -173,42 +201,51 @@ export function AnalyticsPage() {
                 Detected radar incidents and near-fall balance dips
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-[#06281E] text-white text-xs font-semibold">
-              Peak: 5 Falls (Oct 17, 2026)
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
+              {fallEvents.length === 0 ? 'No falls logged' : `${fallEvents.length} logged`}
             </span>
           </div>
 
           <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={FALL_EVENTS_TREND_30_DAYS}
-                margin={{ top: 10, right: 10, left: -24, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis
-                  dataKey="date"
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#64748B' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  cursor={{ fill: '#F1F5F9' }}
-                  contentStyle={{
-                    backgroundColor: '#06281E',
-                    border: 'none',
-                    borderRadius: '10px',
-                    color: '#fff',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="falls" radius={[6, 6, 0, 0]} fill="#10855B" />
-              </BarChart>
-            </ResponsiveContainer>
+            {FALL_EVENTS_TREND_30_DAYS.length === 0 ? (
+              <div className="h-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-6">
+                <p className="text-sm font-semibold text-slate-700">No fall trend data yet</p>
+                <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                  Historical fall event counts will chart here automatically as incidents are recorded.
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={FALL_EVENTS_TREND_30_DAYS}
+                  margin={{ top: 10, right: 10, left: -24, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: '#64748B' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: '#F1F5F9' }}
+                    contentStyle={{
+                      backgroundColor: '#06281E',
+                      border: 'none',
+                      borderRadius: '10px',
+                      color: '#fff',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="falls" radius={[6, 6, 0, 0]} fill="#10855B" />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
 
@@ -221,49 +258,58 @@ export function AnalyticsPage() {
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-4 my-auto py-4">
-            <div className="relative w-44 h-44 shrink-0">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={ANALYTICS_ACTIVITY_DISTRIBUTION}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={54}
-                    outerRadius={76}
-                    paddingAngle={2}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {ANALYTICS_ACTIVITY_DISTRIBUTION.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span className="text-lg font-extrabold text-slate-900 leading-none">
-                  {totalHoursLabel}
-                </span>
-                <span className="text-xs font-medium text-slate-500 mt-1">Total</span>
+          {ANALYTICS_ACTIVITY_DISTRIBUTION.length === 0 ? (
+            <div className="h-44 my-auto rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-6">
+              <p className="text-sm font-semibold text-slate-700">No posture data recorded</p>
+              <p className="text-xs text-slate-500 mt-1">
+                Posture breakdowns will populate once radar sensors stream telemetry.
+              </p>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-4 my-auto py-4">
+              <div className="relative w-44 h-44 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={ANALYTICS_ACTIVITY_DISTRIBUTION}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={54}
+                      outerRadius={76}
+                      paddingAngle={2}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {ANALYTICS_ACTIVITY_DISTRIBUTION.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span className="text-lg font-extrabold text-slate-900 leading-none">
+                    {totalHoursLabel}
+                  </span>
+                  <span className="text-xs font-medium text-slate-500 mt-1">Total</span>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-2.5">
+                {ANALYTICS_ACTIVITY_DISTRIBUTION.map((item) => (
+                  <div key={item.name} className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-2 font-medium text-slate-600">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      {item.name}
+                    </span>
+                    <span className="font-bold text-slate-900">{item.value}%</span>
+                  </div>
+                ))}
               </div>
             </div>
-
-            <div className="flex-1 space-y-2.5">
-              {ANALYTICS_ACTIVITY_DISTRIBUTION.map((item) => (
-                <div key={item.name} className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 font-medium text-slate-600">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    {item.name}
-                  </span>
-                  <span className="font-bold text-slate-900">{item.value}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          )}
         </Card>
       </div>
 
@@ -279,31 +325,40 @@ export function AnalyticsPage() {
           </p>
 
           <div className="h-[220px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={WALKING_SITTING_WEEKLY_DATA.map((d) => ({
-                  ...d,
-                  walkingHrs: +(d.walkingHrs * multiplier).toFixed(1),
-                  sittingHrs: +(d.sittingHrs * multiplier).toFixed(1),
-                }))}
-                margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#06281E',
-                    border: 'none',
-                    borderRadius: '10px',
-                    color: '#fff',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="walkingHrs" name="Walking (hrs)" fill="#10855B" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="sittingHrs" name="Sitting (hrs)" fill="#2563EB" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {WALKING_SITTING_WEEKLY_DATA.length === 0 ? (
+              <div className="h-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-6">
+                <p className="text-sm font-semibold text-slate-700">No weekly duration data yet</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Daily walking and sitting hours will appear after sensors collect activity data.
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={WALKING_SITTING_WEEKLY_DATA.map((d) => ({
+                    ...d,
+                    walkingHrs: +(d.walkingHrs * multiplier).toFixed(1),
+                    sittingHrs: +(d.sittingHrs * multiplier).toFixed(1),
+                  }))}
+                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#06281E',
+                      border: 'none',
+                      borderRadius: '10px',
+                      color: '#fff',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="walkingHrs" name="Walking (hrs)" fill="#10855B" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sittingHrs" name="Sitting (hrs)" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
 
@@ -320,58 +375,73 @@ export function AnalyticsPage() {
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-[#0E7C55] text-xs font-bold">
-                <Cpu className="w-3.5 h-3.5" /> 99.94% Radar Uptime
+                <Cpu className="w-3.5 h-3.5" /> {avgUptimeLabel} Radar Uptime
               </span>
             </div>
 
             <div className="h-[180px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={WALKING_SITTING_WEEKLY_DATA}
-                  margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
-                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#06281E',
-                      border: 'none',
-                      borderRadius: '10px',
-                      color: '#fff',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="inactivityMins"
-                    name="Inactivity (mins)"
-                    stroke="#F59E0B"
-                    strokeWidth={2.4}
-                    dot={{ r: 3 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="responseMin"
-                    name="Response Time (min)"
-                    stroke="#10855B"
-                    strokeWidth={2.4}
-                    dot={{ r: 3 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
+              {WALKING_SITTING_WEEKLY_DATA.length === 0 ? (
+                <div className="h-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center p-6">
+                  <p className="text-sm font-semibold text-slate-700">No inactivity metrics yet</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Stationary window and response time trends will populate from live events.
+                  </p>
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={WALKING_SITTING_WEEKLY_DATA}
+                    margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                    <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#06281E',
+                        border: 'none',
+                        borderRadius: '10px',
+                        color: '#fff',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="inactivityMins"
+                      name="Inactivity (mins)"
+                      stroke="#F59E0B"
+                      strokeWidth={2.4}
+                      dot={{ r: 3 }}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="responseMin"
+                      name="Response Time (min)"
+                      stroke="#10855B"
+                      strokeWidth={2.4}
+                      dot={{ r: 3 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </div>
 
           <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            {devices.map((d) => (
-              <div key={d.id} className="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                <p className="font-bold text-slate-800 truncate">{d.name}</p>
-                <p className="text-[11px] text-[#0E7C55] font-semibold">
-                  {d.diagnostics.uptimePercent}% Uptime
-                </p>
+            {devices.length === 0 ? (
+              <div className="col-span-full text-center text-xs text-slate-400 py-2">
+                No paired radar sensors.
               </div>
-            ))}
+            ) : (
+              devices.map((d) => (
+                <div key={d.id} className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="font-bold text-slate-800 truncate">{d.name}</p>
+                  <p className="text-[11px] text-[#0E7C55] font-semibold">
+                    {d.diagnostics.uptimePercent}% Uptime
+                  </p>
+                </div>
+              ))
+            )}
           </div>
         </Card>
       </div>

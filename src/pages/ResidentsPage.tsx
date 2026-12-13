@@ -33,7 +33,7 @@ const residentFormSchema = z.object({
   age: z.coerce.number().min(45, 'Age must be at least 45').max(115),
   gender: z.enum(['Female', 'Male', 'Other']),
   room: z.enum(['Bedroom 1', 'Bedroom 2', 'Living Room', 'Kitchen', 'Bathroom']),
-  assignedDeviceId: z.string().min(1, 'Select a radar device'),
+  assignedDeviceId: z.string().optional(),
   bloodGroup: z.string().min(1, 'Blood group is required'),
   mobilityNotes: z.string().min(4, 'Please enter mobility notes'),
 });
@@ -69,10 +69,10 @@ export function ResidentsPage() {
       fullName: '',
       age: 74,
       gender: 'Female',
-      room: 'Bedroom 2',
-      assignedDeviceId: devices[0]?.id ?? 'dev-001',
+      room: 'Bedroom 1',
+      assignedDeviceId: devices[0]?.id ?? '',
       bloodGroup: 'O+',
-      mobilityNotes: 'Independent indoor mobility; night-time bathroom monitoring enabled.',
+      mobilityNotes: '',
     },
   });
 
@@ -83,10 +83,10 @@ export function ResidentsPage() {
       fullName: '',
       age: 74,
       gender: 'Female',
-      room: 'Bedroom 2',
-      assignedDeviceId: devices[0]?.id ?? 'dev-001',
+      room: 'Bedroom 1',
+      assignedDeviceId: devices[0]?.id ?? '',
       bloodGroup: 'O+',
-      mobilityNotes: 'Independent indoor mobility; night-time bathroom monitoring enabled.',
+      mobilityNotes: '',
     });
     setModalMode('add');
   };
@@ -107,7 +107,7 @@ export function ResidentsPage() {
   };
 
   const onSubmit = (values: ResidentFormValues) => {
-    const dev = devices.find((d) => d.id === values.assignedDeviceId) ?? devices[0];
+    const dev = devices.find((d) => d.id === values.assignedDeviceId);
     if (modalMode === 'edit' && editingResidentId) {
       updateResident(editingResidentId, {
         name: values.name,
@@ -115,8 +115,8 @@ export function ResidentsPage() {
         age: values.age,
         gender: values.gender,
         room: values.room as RoomId,
-        assignedDeviceId: dev.id,
-        assignedDeviceName: dev.name,
+        assignedDeviceId: dev?.id ?? '',
+        assignedDeviceName: dev?.name ?? 'Unassigned',
         bloodGroup: values.bloodGroup,
         mobilityNotes: values.mobilityNotes,
       });
@@ -131,18 +131,18 @@ export function ResidentsPage() {
             ? 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80'
             : 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=240&q=80',
         room: values.room as RoomId,
-        assignedDeviceId: dev.id,
-        assignedDeviceName: dev.name,
+        assignedDeviceId: dev?.id ?? '',
+        assignedDeviceName: dev?.name ?? 'Unassigned',
         status: 'Active',
         posture: 'Sitting' as PostureState,
         riskLevel: 'Normal',
-        heartRate: 71,
-        respirationRate: 15,
-        sleepHours: 7.5,
-        inactivityMinutes: 5,
-        lastUpdate: 'Just now',
-        coordinates: { x: 74, y: 28 },
-        medicalConditions: ['Routine Geriatric Wellness Monitoring'],
+        heartRate: 0,
+        respirationRate: 0,
+        sleepHours: 0,
+        inactivityMinutes: 0,
+        lastUpdate: 'Awaiting telemetry',
+        coordinates: { x: 50, y: 50 },
+        medicalConditions: [],
         bloodGroup: values.bloodGroup,
         mobilityNotes: values.mobilityNotes,
       });
@@ -168,9 +168,23 @@ export function ResidentsPage() {
         </Button>
       </div>
 
-      {/* Resident Cards List (Matches Middle-Right Reference Image!) */}
+      {/* Resident Cards List */}
       <div className="space-y-4">
-        {residents.map((res) => (
+        {residents.length === 0 ? (
+          <Card className="p-10 text-center space-y-3">
+            <h2 className="text-base font-bold text-slate-900">No residents added yet</h2>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+              Create your first resident profile to start tracking posture, vitals, and fall safety
+              alerts in your household.
+            </p>
+            <div className="pt-1">
+              <Button variant="emerald" onClick={openAddModal}>
+                <Plus className="w-4 h-4" /> Add First Resident
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          residents.map((res) => (
           <Card
             key={res.id}
             onClick={() => {
@@ -248,7 +262,7 @@ export function ResidentsPage() {
               </div>
             </div>
           </Card>
-        ))}
+        )))}
       </div>
 
       {/* Detailed Resident Profile Drawer */}
@@ -510,6 +524,7 @@ export function ResidentsPage() {
                 {...register('assignedDeviceId')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
               >
+                <option value="">Unassigned</option>
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} ({d.room})
